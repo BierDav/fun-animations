@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stir the Blueprint</title>
+<style>
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sand); color: var(--deep);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  /* The real page. While WebGL runs it stays in the DOM (selectable, readable by assistive tech)
+     but its ink is transparent: the canvas draws a rasterised copy of it. */
+  #page { position: fixed; inset: 0; padding: clamp(16px, 4vw, 56px); display: flex; flex-direction: column; gap: clamp(16px, 3vh, 32px); z-index: 2; }
+  nav { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; }
+  nav .links { display: flex; gap: clamp(12px, 3vw, 32px); }
+  h1 { margin: auto 0 0; font-size: clamp(44px, 9vw, 128px); line-height: .95; letter-spacing: -.035em; font-weight: 800; max-width: 11ch; }
+  .lede { margin: 0; font-size: clamp(16px, 1.6vw, 21px); line-height: 1.45; max-width: 34ch; }
+  .cta { align-self: flex-start; background: var(--deep); color: var(--sand); border: 0; border-radius: 999px; padding: 14px 22px; font: 600 15px/1 inherit; font-family: inherit; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 64px; }
+  .card { border-radius: 14px; background: #fff; padding: 16px; min-height: 92px; font-size: 14px; font-weight: 600; box-shadow: 0 1px 0 rgba(14,42,71,.08); }
+  .card span { display: block; font-weight: 400; opacity: .7; margin-top: 6px; }
+  @media (max-width: 640px) { .cards { grid-template-columns: 1fr 1fr; } .card:nth-child(3) { display: none; } }
+  /* Only content is rasterised into the liquid. Controls stay real DOM above it, so hover, focus and
+     press states are live and nothing the visitor can click ever melts. */
+  body.gl #page { background: transparent; }
+  body.gl #page :is(nav > span:first-child, h1, .lede, .card), body.gl #page .card * { color: transparent !important; background: transparent !important; box-shadow: none !important; }
+  body.gl #page ::selection { background: rgba(31,111,197,.35) !important; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; touch-action: none; }
+  body.gl #page { pointer-events: none; }
+  body.gl #page :is(a, button) { pointer-events: auto; }
+  /* Controls read on both the page and the blueprint: a sand ring knocks them out of whatever is under them. */
+  nav .links a { color: var(--deep); background: var(--sand); text-decoration: none; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 0 0 2px var(--sand); transition: background-color .15s, color .15s; }
+  nav .links a:hover { background: var(--deep); color: var(--sand); }
+  .cta { cursor: pointer; box-shadow: 0 0 0 3px var(--sand); transition: transform .15s cubic-bezier(.2,0,0,1), background-color .15s; }
+  .cta:hover { background: var(--azure); }
+  .cta:active { transform: scale(.96); }
+  :is(nav .links a, .cta):focus-visible { outline: 3px solid var(--azure); outline-offset: 4px; }
+  .toast { position: fixed; left: 50%; top: 16px; z-index: 20; translate: -50% -140%; background: var(--deep); color: var(--sand);
+    font: 600 14px/1.3 inherit; font-family: inherit; padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 0 3px var(--sand);
+    transition: translate .3s cubic-bezier(.2,0,0,1); pointer-events: none; }
+  .toast.show { translate: -50% 0; }
+  @media (prefers-reduced-motion: reduce) { .toast, .cta, nav .links a { transition: none; } }
+  .cap { position: fixed; left: 12px; bottom: 12px; z-index: 10; max-width: min(380px, calc(100vw - 24px));
+    font: 12px/1.45 ui-monospace, Menlo, monospace; background: rgba(14,42,71,.86); color: var(--sand);
+    padding: 8px 11px; border-radius: 8px; }
+  .cap b { color: var(--coral); font-weight: 700; }
+  .cap a { color: var(--sand); }
+  .cap .hud { opacity: .65; }
+</style>
+</head>
+<body>
+<main id="page" aria-label="Placeholder landing page">
+  <nav><span>Studio name</span><span class="links"><a href="#work">Work</a><a href="#about">About</a><a href="#contact">Contact</a></span></nav>
+  <h1>Headline goes here</h1>
+  <p class="lede">A sentence of supporting copy goes here. It explains what the studio makes, in two lines at most.</p>
+  <button class="cta" type="button">Call to action</button>
+  <section class="cards">
+    <div class="card">Project one<span>Short label</span></div>
+    <div class="card">Project two<span>Short label</span></div>
+    <div class="card">Project three<span>Short label</span></div>
+  </section>
+</main>
+<canvas id="c" aria-hidden="true"></canvas>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<div class="cap" role="note"><b>01 · Stir the blueprint</b><br>
+  The page is a liquid skin over its own source. Drag (or swipe) to stir it: the blueprint shows through, then the surface heals shut.<br>
+  <span class="hud" id="hud">starting…</span> · <a href="../">lab</a></div>
+<script>
+(() => {
+'use strict';
+const hud = document.getElementById('hud');
+const canvas = document.getElementById('c');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const Q = new URLSearchParams(location.search);
+// Quality presets. "edge" is the stress setting used to find the limit (see NOTES.md).
+const PRESETS = {
+  low:  { sim: 96,  dye: 0.5, iters: 14, dpr: 1 },
+  mid:  { sim: 160, dye: 0.75, iters: 20, dpr: 1.5 },
+  high: { sim: 256, dye: 1.0, iters: 28, dpr: 2 },
+  edge: { sim: 512, dye: 1.0, iters: 60, dpr: 3 },
+};
+let qName = Q.get('q') || (matchMedia('(pointer: coarse)').matches ? 'mid' : 'high');
+let P = PRESETS[qName] || PRESETS.high;
+if (Q.has('sim') || Q.has('iters')) { P = { ...P, sim: +(Q.get('sim') || P.sim), iters: +(Q.get('iters') || P.iters) }; qName = 'edge'; } // manual stress override
+
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+const floatOK = gl && gl.getExtension('EXT_color_buffer_float');
+if (!gl || !floatOK) { // no-WebGL fallback: the real DOM page simply stays visible
+  canvas.remove();
+  hud.textContent = 'WebGL2 + float render targets unavailable: showing the plain page.';
+  return;
+}
+document.body.classList.add('gl');
+
+// ---------- tiny WebGL2 helpers ----------
+const VS = `#version 300 es
+precision highp float;
+in vec2 aPos; uniform vec2 texel;
+out vec2 vUv, vL, vR, vT, vB;
+void main(){ vUv = aPos*.5+.5; vL = vUv-vec2(texel.x,0.); vR = vUv+vec2(texel.x,0.); vT = vUv+vec2(0.,texel.y); vB = vUv-vec2(0.,texel.y); gl_Position = vec4(aPos,0.,1.); }`;
+const HEAD = `#version 300 es
+precision highp float; precision highp sampler2D;
+in vec2 vUv, vL, vR, vT, vB; out vec4 o;
+`;
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + '\n' + src);
+  return s;
+}
+const vsObj = compile(gl.VERTEX_SHADER, VS);
+function program(fsBody) {
+  const p = gl.createProgram();
+  gl.attachShader(p, vsObj); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, HEAD + fsBody));
+  gl.bindAttribLocation(p, 0, 'aPos'); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const cache = {};
+  return { p, u: n => (n in cache ? cache[n] : (cache[n] = gl.getUniformLocation(p, n))) };
+}
+// one full-screen triangle
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+function makeTarget(w, h, internal, format, filter) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, gl.HALF_FLOAT, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { tex, fbo, w, h, tx: 1 / w, ty: 1 / h, free() { gl.deleteTexture(tex); gl.deleteFramebuffer(fbo); } };
+}
+function makeDouble(w, h, internal, format, filter) {
+  let a = makeTarget(w, h, internal, format, filter), b = makeTarget(w, h, internal, format, filter);
+  return { get read() { return a; }, get write() { return b; }, swap() { [a, b] = [b, a]; }, w, h, tx: 1 / w, ty: 1 / h, free() { a.free(); b.free(); } };
+}
+function bindTex(unit, t) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t.tex || t); return unit; }
+function draw(prog, target, uniforms) {
+  gl.useProgram(prog.p);
+  for (const k in uniforms) {
+    const v = uniforms[k], loc = prog.u(k);
+    if (typeof v === 'number') gl.uniform1f(loc, v);
+    else if (v.length === 2) gl.uniform2fv(loc, v);
+    else if (v.length === 3) gl.uniform3fv(loc, v);
+    else if (v.int !== undefined) gl.uniform1i(loc, v.int);
+  }
+  if (target) { gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.viewport(0, 0, target.w, target.h); }
+  else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+const T = unit => ({ int: unit });
+
+// ---------- stable-fluids programs (after Stam 1999 / Dobryakov's WebGL fluid) ----------
+const splatP = program(`uniform sampler2D uTarget; uniform float aspect, radius; uniform vec3 color; uniform vec2 point;
+void main(){ vec2 p = vUv-point; p.x *= aspect; vec3 s = exp(-dot(p,p)/radius)*color; o = vec4(texture(uTarget,vUv).xyz+s,1.); }`);
+const advectP = program(`uniform sampler2D uVelocity, uSource; uniform vec2 texel; uniform float dt, dissipation;
+void main(){ vec2 c = vUv - dt*texture(uVelocity,vUv).xy*texel; o = texture(uSource,c)/(1.+dissipation*dt); o.a = 1.; }`);
+const divP = program(`uniform sampler2D uVelocity;
+void main(){ float L=texture(uVelocity,vL).x, R=texture(uVelocity,vR).x, T=texture(uVelocity,vT).y, B=texture(uVelocity,vB).y; vec2 C=texture(uVelocity,vUv).xy;
+ if(vL.x<0.)L=-C.x; if(vR.x>1.)R=-C.x; if(vT.y>1.)T=-C.y; if(vB.y<0.)B=-C.y; o=vec4(.5*(R-L+T-B),0,0,1); }`);
+const curlP = program(`uniform sampler2D uVelocity;
+void main(){ float L=texture(uVelocity,vL).y, R=texture(uVelocity,vR).y, T=texture(uVelocity,vT).x, B=texture(uVelocity,vB).x; o=vec4(.5*(R-L-T+B),0,0,1); }`);
+const vortP = program(`uniform sampler2D uVelocity, uCurl; uniform float curl, dt;
+void main(){ float L=texture(uCurl,vL).x, R=texture(uCurl,vR).x, T=texture(uCurl,vT).x, B=texture(uCurl,vB).x, C=texture(uCurl,vUv).x;
+ vec2 f = .5*vec2(abs(T)-abs(B), abs(R)-abs(L)); f /= length(f)+1e-4; f *= curl*C; f.y *= -1.;
+ vec2 v = texture(uVelocity,vUv).xy + f*dt; o = vec4(clamp(v,-1000.,1000.),0,1); }`);
+const pressP = program(`uniform sampler2D uPressure, uDivergence;
+void main(){ float L=texture(uPressure,vL).x, R=texture(uPressure,vR).x, T=texture(uPressure,vT).x, B=texture(uPressure,vB).x;
+ o = vec4((L+R+B+T-texture(uDivergence,vUv).x)*.25,0,0,1); }`);
+const gradP = program(`uniform sampler2D uPressure, uVelocity;
+void main(){ float L=texture(uPressure,vL).x, R=texture(uPressure,vR).x, T=texture(uPressure,vT).x, B=texture(uPressure,vB).x;
+ o = vec4(texture(uVelocity,vUv).xy - vec2(R-L,T-B),0,1); }`);
+const scaleP = program(`uniform sampler2D uTex; uniform float value; void main(){ o = value*texture(uTex,vUv); }`);
+
+// The composite: two rasterised layers of the same DOM, a dye mask between them,
+// and the dye's gradient used as a surface normal for refraction and a meniscus rim.
+const compP = program(`uniform sampler2D uDay, uNight, uDye, uVel; uniform vec2 px; uniform float refr, t;
+const vec3 CORAL=vec3(1.,.42,.353), AMBER=vec3(.949,.627,.137), AZURE=vec3(.122,.435,.773);
+void main(){
+  float d = min(texture(uDye,vUv).r, 1.2);
+  float dx = texture(uDye,vUv+vec2(px.x*2.,0)).r - texture(uDye,vUv-vec2(px.x*2.,0)).r;
+  float dy = texture(uDye,vUv+vec2(0,px.y*2.)).r - texture(uDye,vUv-vec2(0,px.y*2.)).r;
+  vec2 n = vec2(dx,dy);
+  vec2 vel = texture(uVel,vUv).xy;
+  vec2 uvD = vUv - n*refr*.018 - vel*refr*.000012;           // the skin bends the page under it
+  vec3 day = texture(uDay, uvD).rgb;
+  vec2 uvN = vUv + n*refr*.03;
+  vec3 night = vec3(texture(uNight, uvN + n*refr*.012).r, texture(uNight, uvN).g, texture(uNight, uvN - n*refr*.012).b); // slight dispersion
+  float m = smoothstep(.22,.5,d);
+  vec3 col = mix(day, night, m);
+  float edge = 1.-smoothstep(0.,.07,abs(d-.36));            // meniscus where skin meets source
+  float spec = pow(clamp(dot(normalize(vec3(n*3.,1.)), normalize(vec3(-.5,.6,1.))),0.,1.),24.);
+  col = mix(col, CORAL, edge*.9);
+  col += AMBER*edge*smoothstep(.05,.4,length(n))*.35;
+  col += spec*.25*m;
+  o = vec4(col,1.);
+}`);
+
+// ---------- rasterise the DOM twice: the page, and its blueprint ----------
+const dayCv = document.createElement('canvas'), nightCv = document.createElement('canvas');
+const dayTex = gl.createTexture(), nightTex = gl.createTexture();
+function uploadCanvas(tex, cv) {
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+function textLines(el) { // walk text nodes and return each rendered line box with its text
+  const out = [], range = document.createRange();
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode());) {
+    const s = n.textContent; let start = 0, lastTop = null, buf = '', bx = 0, by = 0;
+    for (let i = 0; i < s.length; i++) {
+      range.setStart(n, i); range.setEnd(n, i + 1);
+      const r = range.getClientRects()[0]; if (!r) continue;
+      if (lastTop === null || Math.abs(r.top - lastTop) > r.height * .5) {
+        if (buf.trim()) out.push({ text: buf, x: bx, y: by, node: n });
+        buf = ''; bx = r.left; by = r.top; lastTop = r.top;
+      }
+      buf += s[i];
+    }
+    if (buf.trim()) out.push({ text: buf, x: bx, y: by, node: n });
+  }
+  return out;
+}
+function rasterise(w, h, dpr) {
+  document.body.classList.remove('gl'); // read real colours/styles first
+  const els = [...document.querySelectorAll('#page nav, #page h1, #page .lede, #page .cta, #page .card')];
+  const boxes = els.filter(el => el.getBoundingClientRect().width > 1).map(el => {
+    const cs = snap(getComputedStyle(el)); const r = el.getBoundingClientRect();
+    return { el, r, cs, bg: cs.backgroundColor, radius: parseFloat(cs.borderRadius) || 0, lines: textLines(el).map(l => ({ ...l, cs: snap(getComputedStyle(l.node.parentElement)) })) };
+  });
+  document.body.classList.add('gl');
+  for (const cv of [dayCv, nightCv]) { cv.width = w; cv.height = h; }
+  const a = dayCv.getContext('2d'), b = nightCv.getContext('2d');
+  a.setTransform(dpr, 0, 0, dpr, 0, 0); b.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = w / dpr, H = h / dpr;
+  // Day: the page as designed
+  a.fillStyle = '#FBF5EA'; a.fillRect(0, 0, W, H);
+  // Night: deep ground with an azure grid
+  b.fillStyle = '#0E2A47'; b.fillRect(0, 0, W, H);
+  b.strokeStyle = 'rgba(31,111,197,.35)'; b.lineWidth = 1;
+  for (let x = 0; x < W; x += 24) { b.beginPath(); b.moveTo(x + .5, 0); b.lineTo(x + .5, H); b.stroke(); }
+  for (let y = 0; y < H; y += 24) { b.beginPath(); b.moveTo(0, y + .5); b.lineTo(W, y + .5); b.stroke(); }
+  b.strokeStyle = 'rgba(31,111,197,.6)';
+  for (let x = 0; x < W; x += 120) { b.beginPath(); b.moveTo(x + .5, 0); b.lineTo(x + .5, H); b.stroke(); }
+  for (const bx of boxes) {
+    const { r } = bx;
+    const isControl = bx.el.matches('a, button');
+    if (!isControl && bx.bg && bx.bg !== 'rgba(0, 0, 0, 0)') { a.fillStyle = bx.bg; roundRect(a, r.left, r.top, r.width, r.height, bx.radius); a.fill(); }
+    for (const l of bx.lines) {
+      const ctlText = !!l.node.parentElement.closest('a, button'); // live DOM draws controls; only the blueprint copies them
+      const cs = l.cs; a.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; a.fillStyle = cs.color;
+      a.globalAlpha = parseFloat(cs.opacity) || 1; a.textBaseline = 'top';
+      a.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+      const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+      const fs = parseFloat(cs.fontSize);
+      // canvas 'top' baseline sits at the em box top; nudge into the line box
+      if (!ctlText) a.fillText(l.text, l.x, l.y + Math.max(0, (Math.min(lh, fs * 1.25) - fs) * .5) + (lh < fs ? (lh - fs) * .5 : 0));
+      a.globalAlpha = 1;
+      // Blueprint: the same line as outlined source text
+      b.font = `400 ${Math.max(10, fs * .9)}px ui-monospace, Menlo, monospace`; b.textBaseline = 'top';
+      b.fillStyle = 'rgba(251,245,234,.92)'; b.fillText(l.text.trim(), l.x, l.y + Math.max(0, (lh - fs) * .5));
+    }
+    // Blueprint: box model, tag and size labels
+    b.setLineDash([6, 4]); b.strokeStyle = '#F2A023'; b.lineWidth = 1.5;
+    roundRect(b, r.left + .5, r.top + .5, r.width - 1, r.height - 1, bx.radius); b.stroke(); b.setLineDash([]);
+    b.fillStyle = '#FF6B5A'; b.font = '600 11px ui-monospace, Menlo, monospace';
+    const tag = `<${bx.el.tagName.toLowerCase()}${bx.el.className ? '.' + bx.el.className : ''}>  ${Math.round(r.width)}×${Math.round(r.height)}  ${bx.cs.fontSize}`;
+    b.fillText(tag, r.left, Math.max(2, r.top - 15));
+    b.strokeStyle = '#FF6B5A'; b.lineWidth = 1;
+    for (const [x, y] of [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]) {
+      b.beginPath(); b.moveTo(x - 5, y); b.lineTo(x + 5, y); b.moveTo(x, y - 5); b.lineTo(x, y + 5); b.stroke();
+    }
+  }
+  b.fillStyle = 'rgba(251,245,234,.55)'; b.font = '11px ui-monospace, Menlo, monospace';
+  b.fillText(`viewport ${Math.round(W)}×${Math.round(H)} @${dpr}x  ·  grid 24px  ·  // the page, before it was a page`, 16, H - 92);
+  uploadCanvas(dayTex, dayCv); uploadCanvas(nightTex, nightCv);
+}
+function snap(cs) { const o = {}; for (const k of ['fontWeight', 'fontSize', 'fontFamily', 'color', 'opacity', 'letterSpacing', 'lineHeight', 'backgroundColor', 'borderRadius']) o[k] = cs[k]; return o; }
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2)) : c.rect(x, y, w, h); }
+
+// ---------- sizing ----------
+let vel, dye, pressure, divergence, curlT, W = 0, H = 0, dpr = 1;
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, P.dpr);
+  W = Math.round(innerWidth * dpr); H = Math.round(innerHeight * dpr);
+  canvas.width = W; canvas.height = H;
+  const aspect = W / H;
+  const sw = aspect >= 1 ? Math.round(P.sim * aspect) : P.sim, sh = aspect >= 1 ? P.sim : Math.round(P.sim / aspect);
+  const dw = Math.round(W * P.dye), dh = Math.round(H * P.dye);
+  for (const t of [vel, dye, pressure, divergence, curlT]) t && t.free();
+  vel = makeDouble(sw, sh, gl.RG16F, gl.RG, gl.LINEAR);
+  dye = makeDouble(dw, dh, gl.R16F, gl.RED, gl.LINEAR);
+  pressure = makeDouble(sw, sh, gl.R16F, gl.RED, gl.NEAREST);
+  divergence = makeTarget(sw, sh, gl.R16F, gl.RED, gl.NEAREST);
+  curlT = makeTarget(sw, sh, gl.R16F, gl.RED, gl.NEAREST);
+  rasterise(W, H, dpr);
+}
+
+// ---------- input ----------
+const splats = [];
+let last = null, lastMove = performance.now();
+function pointer(e) {
+  const x = e.clientX / innerWidth, y = 1 - e.clientY / innerHeight;
+  if (last && e.pointerId === last.id) {
+    const dx = x - last.x, dy = y - last.y;
+    if (dx || dy) splats.push({ x, y, dx: dx * 3200, dy: dy * 3200, amt: Math.min(.5, .12 + Math.hypot(dx, dy) * 8) });
+  }
+  last = { x, y, id: e.pointerId }; lastMove = performance.now();
+}
+// Controls are islands: pointing at or pressing one never stirs the liquid.
+const onControl = e => e.target instanceof Element && !!e.target.closest('a, button, input, select, textarea, [role="button"], .cap');
+addEventListener('pointermove', e => { if (onControl(e)) { last = null; return; } pointer(e); }, { passive: true });
+addEventListener('pointerdown', e => { if (onControl(e)) return; last = null; pointer(e); splats.push({ x: e.clientX / innerWidth, y: 1 - e.clientY / innerHeight, dx: 0, dy: 0, amt: .9, r: 2.5 }); }, { passive: true });
+// Placeholder actions, so every control visibly does something.
+const toast = document.getElementById('toast'); let toastT = 0;
+document.querySelectorAll('#page :is(a, button)').forEach(el => el.addEventListener('click', e => {
+  e.preventDefault(); toast.textContent = `${el.textContent.trim()}: placeholder action`; toast.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('show'), 1800);
+}));
+addEventListener('pointerleave', () => { last = null; });
+
+function splat(s) {
+  const aspect = W / H;
+  const radius = (s.r || 1) * 0.0022 * (aspect > 1 ? aspect : 1);
+  draw(splatP, vel.write, { uTarget: T(bindTex(0, vel.read)), aspect, radius, color: [s.dx, s.dy, 0], point: [s.x, s.y] }); vel.swap();
+  draw(splatP, dye.write, { uTarget: T(bindTex(0, dye.read)), aspect, radius: radius * 1.6, color: [s.amt, 0, 0], point: [s.x, s.y] }); dye.swap();
+}
+
+function step(dt) {
+  const tx = [vel.tx, vel.ty];
+  gl.disable(gl.BLEND);
+  draw(curlP, curlT, { texel: tx, uVelocity: T(bindTex(0, vel.read)) });
+  draw(vortP, vel.write, { texel: tx, uVelocity: T(bindTex(0, vel.read)), uCurl: T(bindTex(1, curlT)), curl: 6, dt }); vel.swap();
+  draw(divP, divergence, { texel: tx, uVelocity: T(bindTex(0, vel.read)) });
+  draw(scaleP, pressure.write, { texel: tx, uTex: T(bindTex(0, pressure.read)), value: .8 }); pressure.swap();
+  for (let i = 0; i < P.iters; i++) { draw(pressP, pressure.write, { texel: tx, uPressure: T(bindTex(0, pressure.read)), uDivergence: T(bindTex(1, divergence)) }); pressure.swap(); }
+  draw(gradP, vel.write, { texel: tx, uPressure: T(bindTex(0, pressure.read)), uVelocity: T(bindTex(1, vel.read)) }); vel.swap();
+  draw(advectP, vel.write, { texel: tx, uVelocity: T(bindTex(0, vel.read)), uSource: T(bindTex(1, vel.read)), dt, dissipation: .25 }); vel.swap();
+  draw(advectP, dye.write, { texel: tx, uVelocity: T(bindTex(0, vel.read)), uSource: T(bindTex(1, dye.read)), dt, dissipation: .9 }); dye.swap();
+}
+
+// ---------- loop: pauses when hidden, adapts quality ----------
+let raf = 0, prev = performance.now(), t0 = prev, frames = 0, acc = 0, slow = 0;
+function frame(now) {
+  raf = requestAnimationFrame(frame);
+  const dt = Math.min((now - prev) / 1000, 1 / 30); prev = now;
+  // ambient "fish": when idle, a slow current shows that the skin is liquid (never with reduced motion)
+  if (!reduce && now - lastMove > 2500) {
+    const t = (now - t0) / 1000;
+    const x = .5 + .36 * Math.sin(t * .37), y = .5 + .3 * Math.sin(t * .53 + 1.3);
+    const x2 = .5 + .36 * Math.sin((t + .05) * .37), y2 = .5 + .3 * Math.sin((t + .05) * .53 + 1.3);
+    splats.push({ x, y, dx: (x2 - x) * 2500, dy: (y2 - y) * 2500, amt: .18, r: .8 });
+  }
+  for (const s of splats.splice(0)) splat(s);
+  step(dt);
+  draw(compP, null, { texel: [vel.tx, vel.ty], px: [1 / dye.w, 1 / dye.h], refr: reduce ? 0 : 1, t: now / 1000,
+    uDay: T(bindTex(0, dayTex)), uNight: T(bindTex(1, nightTex)), uDye: T(bindTex(2, dye.read)), uVel: T(bindTex(3, vel.read)) });
+  frames++; acc += now - (frame.l || now); frame.l = now;
+  if (acc >= 1000) {
+    const fps = frames * 1000 / acc;
+    hud.textContent = `${fps.toFixed(0)} fps · sim ${vel.w}×${vel.h} · dye ${dye.w}×${dye.h} · ${P.iters} Jacobi · q=${qName}${reduce ? ' · reduced motion: no refraction, no idle current' : ''}`;
+    // step quality down if we are clearly too slow (not in the explicit stress preset)
+    if (qName !== 'edge' && fps < 40) { if (++slow >= 2) { const order = ['low', 'mid', 'high']; const i = order.indexOf(qName); if (i > 0) { qName = order[i - 1]; P = PRESETS[qName]; resize(); } slow = 0; } } else slow = 0;
+    window.__lab = { fps, q: qName };
+    frames = 0; acc = 0;
+  }
+}
+// verification hook: a stroke across the headline, so the screenshot shows the reveal
+window.__labShot = () => { for (let i = 0; i < 40; i++) { const t = i / 39; splats.push({ x: .08 + .62 * t, y: .66 - .18 * Math.sin(t * 3.14), dx: 900, dy: -300 * Math.cos(t * 3.14), amt: .5, r: 3 }); } lastMove = performance.now(); };
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { cancelAnimationFrame(raf); raf = 0; }
+  else if (!raf) { prev = performance.now(); frame.l = prev; raf = requestAnimationFrame(frame); }
+});
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 120); });
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); document.body.classList.remove('gl'); hud.textContent = 'WebGL context lost: showing the plain page.'; });
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { resize(); raf = requestAnimationFrame(frame); })
+  .catch(err => { console.error(err); document.body.classList.remove('gl'); canvas.remove(); hud.textContent = 'Setup failed: showing the plain page.'; });
+})();
+</script>
+</body>
+</html>

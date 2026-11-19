@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Swarm Type</title>
+<style>
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
+  * { box-sizing: border-box; }
+  html { background: var(--deep); }
+  body { margin: 0; color: var(--sand); background: var(--deep); font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  section { position: relative; height: 100vh; height: 100svh; display: flex; align-items: flex-end; padding: clamp(16px, 4vw, 48px); padding-bottom: 96px; pointer-events: none; }
+  section .label { font: 600 12px/1.4 ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+  section .label i { font-style: normal; color: var(--coral); }
+  /* The particles draw the big type. The real headings stay for assistive tech and as the no-WebGL fallback. */
+  h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+  body.nogl h2 { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; font-size: clamp(40px, 9vw, 120px); line-height: .95; letter-spacing: -.03em; margin: 0 0 24px; }
+  body.nogl section { flex-direction: column; justify-content: flex-end; align-items: flex-start; }
+  .cap { position: fixed; left: 12px; bottom: 12px; z-index: 10; max-width: min(400px, calc(100vw - 24px));
+    font: 12px/1.45 ui-monospace, Menlo, monospace; background: rgba(251,245,234,.92); color: var(--deep);
+    padding: 8px 11px; border-radius: 8px; }
+  .cap b { color: #c9412f; }
+  .cap a { color: var(--deep); }
+  .cap .hud { opacity: .7; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.tsl.js"
+} }
+</script>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<main>
+  <section><h2>Headline goes here</h2><span class="label"><i>01</i> · the headline is a flock</span></section>
+  <section><h2>A shape</h2><span class="label"><i>02</i> · the same grains, now a shape</span></section>
+  <section><h2>A layout</h2><span class="label"><i>03</i> · now a layout</span></section>
+  <section><h2>Say hello</h2><span class="label"><i>04</i> · and a sign-off</span></section>
+</main>
+<div class="cap" role="note"><b>02 · Swarm type</b><br>
+  Every heading on the page is the same swarm of grains (WebGPU compute, WebGL2 fallback). Scroll and they re-letter into the next section; move or tap through them to scatter them.<br>
+  <span class="hud" id="hud">starting…</span> · <a href="../">lab</a></div>
+<script type="module">
+import * as THREE from 'three/webgpu';
+import { Fn, instancedArray, instanceIndex, uniform, vec2, vec3, vec4, float, int, uint, ivec2, hash, mix, smoothstep,
+  clamp, sin, min, abs, floor, length, exp, select, textureLoad, mx_noise_vec3, uv, PI } from 'three/tsl';
+
+const hud = document.getElementById('hud');
+const Q = new URLSearchParams(location.search);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const coarse = matchMedia('(pointer: coarse)').matches;
+const canvas = document.getElementById('c');
+
+function fail(msg) { document.body.classList.add('nogl'); canvas.remove(); hud.textContent = msg; }
+
+let renderer;
+try {
+  renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: Q.has('webgl') });
+  await renderer.init();
+} catch (e) { fail('Neither WebGPU nor WebGL2 is available: showing the plain headings.'); await new Promise(() => {}); } // stop here quietly
+const isGPU = !!renderer.backend.isWebGPUBackend;
+// Particle budget: N grains, M distinct target points per state (extra grains thicken the strokes).
+const N = Math.min(+(Q.get('n') || (isGPU ? (coarse ? 131072 : 262144) : (coarse ? 32768 : 65536))), 1 << 23);
+const TW = 512, M = Math.min(N, 131072), ROWS = Math.ceil(M / TW), K = 4;
+const DPR = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2);
+renderer.setPixelRatio(DPR);
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(new THREE.Color('#0E2A47'), 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 0, 14);
+const halfH = () => 14 * Math.tan(THREE.MathUtils.degToRad(20));
+
+// ---------- the states: each one a cloud of M points on (or around) the z=0 plane ----------
+const states = new Float32Array(TW * ROWS * K * 4);
+const statesTex = new THREE.DataTexture(states, TW, ROWS * K, THREE.RGBAFormat, THREE.FloatType);
+statesTex.needsUpdate = true;
+const font = w => `800 ${w}px ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`;
+function fitText(c, lines, cw, ch, maxW, maxH, y0) {
+  let size = 400; c.font = font(size);
+  const widest = Math.max(...lines.map(l => c.measureText(l).width));
+  size = Math.min(size * maxW / widest, maxH / (lines.length * .95));
+  c.font = font(size); c.textAlign = 'center'; c.textBaseline = 'middle';
+  lines.forEach((l, i) => c.fillText(l, cw / 2, y0 + (i - (lines.length - 1) / 2) * size * .95));
+  return size;
+}
+function sample2D(draw, aspect, out, k) { // rasterise, then pick M random filled pixels
+  const cw = aspect >= 1 ? 1100 : Math.round(1100 * aspect), ch = aspect >= 1 ? Math.round(1100 / aspect) : 1100;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.fillStyle = '#fff'; c.strokeStyle = '#fff'; draw(c, cw, ch);
+  const data = c.getImageData(0, 0, cw, ch).data; const filled = [];
+  for (let i = 0; i < cw * ch; i++) if (data[i * 4 + 3] > 127) filled.push(i);
+  const hh = halfH(), hw = hh * aspect;
+  for (let j = 0; j < M; j++) {
+    const idx = filled.length ? filled[(Math.random() * filled.length) | 0] : 0;
+    const px = (idx % cw) + Math.random(), py = ((idx / cw) | 0) + Math.random();
+    const o = (k * ROWS * TW + j) * 4;
+    out[o] = (px / cw - .5) * 2 * hw; out[o + 1] = -(py / ch - .5) * 2 * hh; out[o + 2] = (Math.random() - .5) * .25; out[o + 3] = 1;
+  }
+}
+function torusKnot(out, k, scale) {
+  const p = 2, q = 3;
+  for (let j = 0; j < M; j++) {
+    const t = Math.random() * Math.PI * 2, a = Math.random() * Math.PI * 2;
+    const r = Math.cos(q * t) + 2;
+    const cx = r * Math.cos(p * t), cy = r * Math.sin(p * t), cz = -Math.sin(q * t);
+    // tube around the curve: approximate frame via the next point
+    const t2 = t + .01, r2 = Math.cos(q * t2) + 2;
+    const tx = r2 * Math.cos(p * t2) - cx, ty = r2 * Math.sin(p * t2) - cy, tz = -Math.sin(q * t2) - cz;
+    const tl = Math.hypot(tx, ty, tz); const T = [tx / tl, ty / tl, tz / tl];
+    let N1 = [-T[1], T[0], 0]; const nl = Math.hypot(...N1) || 1; N1 = N1.map(v => v / nl);
+    const B = [T[1] * N1[2] - T[2] * N1[1], T[2] * N1[0] - T[0] * N1[2], T[0] * N1[1] - T[1] * N1[0]];
+    const tube = .42 * Math.sqrt(Math.random() * .15 + .85);
+    const o = (k * ROWS * TW + j) * 4;
+    out[o] = (cx + tube * (Math.cos(a) * N1[0] + Math.sin(a) * B[0])) * scale;
+    out[o + 1] = (cy + tube * (Math.cos(a) * N1[1] + Math.sin(a) * B[1])) * scale;
+    out[o + 2] = (cz + tube * (Math.cos(a) * N1[2] + Math.sin(a) * B[2])) * scale;
+    out[o + 3] = 1;
+  }
+}
+function buildStates() {
+  const aspect = innerWidth / innerHeight, portrait = aspect < .8;
+  sample2D((c, w, h) => fitText(c, portrait ? ['Headline', 'goes', 'here'] : ['Headline', 'goes here'], w, h, w * .86, h * .62, h * .44), aspect, states, 0);
+  torusKnot(states, 1, Math.min(halfH() * aspect, halfH()) * .27);
+  sample2D((c, w, h) => { // a wireframe of three cards, as particles
+    const n = portrait ? 1 : 3, gap = w * .03, cw = portrait ? w * .7 : (w * .84 - gap * 2) / 3, chh = portrait ? h * .22 : h * .42;
+    for (let i = 0; i < (portrait ? 3 : 3); i++) {
+      const x = portrait ? (w - cw) / 2 : w * .08 + i * (cw + gap), y = portrait ? h * .14 + i * (chh + h * .04) : h * .25;
+      c.lineWidth = Math.max(3, w * .006); c.beginPath(); c.roundRect(x, y, cw, chh, 18); c.stroke();
+      c.fillRect(x + cw * .08, y + chh * .14, cw * .55, chh * .1);
+      c.fillRect(x + cw * .08, y + chh * .32, cw * .35, chh * .05);
+      c.beginPath(); c.arc(x + cw * .82, y + chh * .74, chh * .1, 0, 7); c.fill();
+    }
+  }, aspect, states, 2);
+  sample2D((c, w, h) => { const s = fitText(c, portrait ? ['Say', 'hello'] : ['Say hello'], w, h, w * .74, h * .5, h * .44);
+    c.fillRect(w * .5 - s * 1.2, h * .44 + s * (portrait ? 1.1 : .62), s * 2.4, Math.max(4, s * .06)); }, aspect, states, 3);
+  statesTex.needsUpdate = true;
+}
+buildStates();
+
+// ---------- simulation (TSL compute: WGSL on WebGPU, transform feedback on WebGL2) ----------
+const init = new Float32Array(N * 4);
+for (let i = 0; i < N; i++) { const r = 18 + Math.random() * 10, a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1);
+  init.set([r * Math.sin(b) * Math.cos(a), r * Math.sin(b) * Math.sin(a), r * Math.cos(b) - 10, 1], i * 4); }
+const posBuf = instancedArray(init, 'vec4');
+const velBuf = instancedArray(N, 'vec4');
+const uS = uniform(0), uDt = uniform(1 / 60), uPtr = uniform(new THREE.Vector2(1e3, 1e3)), uPtrV = uniform(new THREE.Vector2());
+const uScrollV = uniform(0), uCalm = uniform(reduce ? 1 : 0), uT = uniform(0), uSize = uniform(.03);
+
+const update = Fn(() => {
+  const i = instanceIndex;
+  const P = posBuf.element(i), V = velBuf.element(i);
+  const p = P.xyz.toVar(), v = V.xyz.toVar();
+  const j = i.mod(uint(M));
+  const col = int(j.mod(uint(TW))), row = int(j.div(uint(TW)));
+  const k0f = floor(uS);
+  const f = uS.sub(k0f);
+  const r = hash(i), r2 = hash(i.add(uint(7919)));
+  const wild = float(1).sub(uCalm);
+  // staggered morph: each grain leaves at its own moment
+  const local = smoothstep(0, 1, clamp(f.mul(1.8).sub(r.mul(.8)), 0, 1));
+  const k0 = int(k0f), k1 = int(min(k0f.add(1), float(K - 1)));
+  const A = textureLoad(statesTex, ivec2(col, row.add(k0.mul(int(ROWS))))).xyz;
+  const B = textureLoad(statesTex, ivec2(col, row.add(k1.mul(int(ROWS))))).xyz;
+  const thick = vec3(hash(i.add(uint(31))), hash(i.add(uint(57))), hash(i.add(uint(91)))).sub(.5).mul(.05);
+  const flight = sin(local.mul(PI));
+  const target = mix(A, B, local).add(thick).add(vec3(0, 0, flight.mul(r2.sub(.5)).mul(9).mul(wild)));
+  const acc = target.sub(p).mul(18).toVar();
+  // the pointer is a hand through a flock: push out radially, drag along with its motion, kick into depth
+  const d = p.xy.sub(uPtr), dist = length(d).max(.001);
+  const fall = smoothstep(1.7, 0, dist).mul(wild);
+  acc.addAssign(vec3(d.div(dist).mul(fall.mul(140)).add(uPtrV.mul(fall.mul(14))), fall.mul(r2.sub(.5)).mul(160)));
+  // turbulence only while moving between states or while scrolling fast
+  const turb = flight.add(abs(uScrollV).mul(.5)).mul(wild).add(.04);
+  acc.addAssign(mx_noise_vec3(p.mul(.45).add(vec3(0, 0, uT.mul(.25)))).mul(turb.mul(36)));
+  v.assign(v.add(acc.mul(uDt)).mul(exp(uDt.mul(-5.5))));
+  p.addAssign(v.mul(uDt));
+  P.assign(vec4(p, 1)); V.assign(vec4(v, 0));
+})().compute(N);
+
+// ---------- rendering: one instanced sprite per grain ----------
+const SAND = vec3(...new THREE.Color('#FBF5EA').toArray()), CORAL = vec3(...new THREE.Color('#FF6B5A').toArray()),
+  AMBER = vec3(...new THREE.Color('#F2A023').toArray()), AZURE = vec3(...new THREE.Color('#1F6FC5').toArray());
+const mat = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+mat.positionNode = posBuf.toAttribute().xyz;
+const speed = length(velBuf.toAttribute().xyz);
+const hr = hash(instanceIndex.add(uint(3)));
+const base = select(hr.lessThan(.09), CORAL, select(hr.lessThan(.15), AMBER, select(hr.lessThan(.3), AZURE.mul(1.6), SAND)));
+mat.colorNode = vec4(mix(base, CORAL.mul(1.2), smoothstep(2.5, 12, speed)), 1);
+mat.opacityNode = smoothstep(.5, .1, length(uv().sub(.5))).mul(float(.16).mul(float(262144 / Math.max(N, 32768)).min(4).sqrt()));
+mat.scaleNode = uSize.mul(mix(.6, 1.4, hash(instanceIndex.add(uint(5)))));
+const sprites = new THREE.Sprite(mat);
+sprites.count = N;
+sprites.frustumCulled = false;
+scene.add(sprites);
+
+// ---------- input ----------
+const ptrNdc = new THREE.Vector2(), ptrWorld = new THREE.Vector2(1e3, 1e3), lastWorld = new THREE.Vector2();
+let ptrSeen = 0;
+function setPtr(x, y) {
+  ptrNdc.set(x / innerWidth * 2 - 1, -(y / innerHeight * 2 - 1));
+  const hh = halfH(); ptrWorld.set(ptrNdc.x * hh * camera.aspect, ptrNdc.y * hh); ptrSeen = performance.now();
+}
+addEventListener('pointermove', e => setPtr(e.clientX, e.clientY), { passive: true });
+addEventListener('pointerdown', e => setPtr(e.clientX, e.clientY), { passive: true });
+addEventListener('touchmove', e => setPtr(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+addEventListener('pointerleave', () => { ptrSeen = 0; });
+
+let scrollS = 0, scrollV = 0, lastY = scrollY;
+function onResize() {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); buildStates();
+}
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(onResize, 150); });
+
+// ---------- loop ----------
+const timer = new THREE.Timer(); timer.connect(document);
+let frames = 0, acc = 0, fps = 0;
+function frame() {
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 1 / 30), t = timer.getElapsed();
+  const target = Math.min(scrollY / innerHeight, K - 1);
+  scrollV = THREE.MathUtils.damp(scrollV, (scrollY - lastY) / Math.max(dt, 1e-3) / innerHeight, 6, dt); lastY = scrollY;
+  scrollS = THREE.MathUtils.damp(scrollS, target, reduce ? 20 : 5, dt);
+  uS.value = scrollS; uDt.value = dt; uT.value = t; uScrollV.value = scrollV;
+  const active = performance.now() - ptrSeen < 1200;
+  uPtrV.value.copy(ptrWorld).sub(lastWorld).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 40); lastWorld.copy(ptrWorld);
+  uPtr.value.copy(active ? ptrWorld : uPtr.value.set(1e3, 1e3));
+  if (!reduce) { camera.position.x = THREE.MathUtils.damp(camera.position.x, ptrNdc.x * 1.6, 3, dt); camera.position.y = THREE.MathUtils.damp(camera.position.y, ptrNdc.y * 1, 3, dt); }
+  // the shape state turns slowly so its depth reads
+  camera.lookAt(0, 0, 0);
+  renderer.compute(update);
+  renderer.render(scene, camera);
+  frames++; acc += dt;
+  if (acc >= 1) { fps = frames / acc; frames = 0; acc = 0;
+    hud.textContent = `${fps.toFixed(0)} fps · ${N.toLocaleString('en')} grains · ${isGPU ? 'WebGPU compute' : 'WebGL2 fallback (transform feedback)'} · DPR ${DPR}${reduce ? ' · reduced motion: no flight, no scatter' : ''}`;
+    window.__lab = { fps, N, backend: isGPU ? 'webgpu' : 'webgl2' }; }
+}
+renderer.setAnimationLoop(frame);
+document.addEventListener('visibilitychange', () => renderer.setAnimationLoop(document.hidden ? null : frame));
+window.__labShot = () => { scrollTo(0, innerHeight * .9); setPtr(innerWidth * .3, innerHeight * .35); };
+</script>
+</body>
+</html>

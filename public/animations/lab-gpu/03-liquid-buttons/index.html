@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Liquid Buttons</title>
+<style>
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--sand); color: var(--deep);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; pointer-events: none; }
+  main { position: relative; z-index: 2; height: 100%; display: flex; flex-direction: column; padding: clamp(16px, 4vw, 48px); gap: 28px; }
+  nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  nav .brand { font-weight: 700; }
+  nav .links { display: flex; gap: 22px; }
+  .liquid { appearance: none; border: 0; background: var(--deep); color: var(--sand); font: 600 15px/1 inherit; font-family: inherit;
+    padding: 14px 22px; border-radius: 999px; cursor: pointer; transition: transform .2s cubic-bezier(.2,0,0,1); }
+  body.gl .liquid { background: transparent; }
+  .liquid:focus-visible { outline: 3px solid var(--azure); outline-offset: 4px; }
+  .liquid:active { transform: scale(.97); }
+  h1 { margin: auto 0 0; font-size: clamp(42px, 8.5vw, 120px); line-height: .95; letter-spacing: -.035em; font-weight: 800; max-width: 12ch; }
+  p { margin: 0; font-size: clamp(16px, 1.6vw, 20px); line-height: 1.45; max-width: 36ch; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 72px; }
+  .liquid.big { font-size: 18px; padding: 22px 34px; }
+  .liquid.chip { font-size: 13px; padding: 10px 16px; }
+  .cap { position: fixed; right: 12px; top: 72px; z-index: 10; max-width: min(340px, calc(100vw - 24px));
+    font: 12px/1.45 ui-monospace, Menlo, monospace; background: rgba(14,42,71,.88); color: var(--sand);
+    padding: 8px 11px; border-radius: 8px; }
+  .cap b { color: var(--coral); }
+  .cap a { color: var(--sand); }
+  .cap .hud { opacity: .65; }
+  @media (max-width: 640px) { .cap { top: auto; bottom: 12px; left: 12px; right: 12px; } .row { margin-bottom: 140px; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<main>
+  <nav><span class="brand">Studio name</span>
+    <span class="links"><button class="liquid chip" type="button">Work</button><button class="liquid chip" type="button">About</button><button class="liquid chip" type="button">Contact</button></span></nav>
+  <h1>Headline goes here</h1>
+  <p>Supporting copy goes here. Every button on this page is a drop of the same liquid, and so is your cursor.</p>
+  <div class="row">
+    <button class="liquid big" type="button">Start a project</button>
+    <button class="liquid" type="button">See the work</button>
+    <button class="liquid chip" type="button">Tag one</button>
+    <button class="liquid chip" type="button">Tag two</button>
+  </div>
+</main>
+<div class="cap" role="note"><b>03 · Liquid buttons</b><br>
+  Your cursor is a drop of the same ink the buttons are made of. Go near one and they merge; click to splash; leave and the button wobbles. On touch, tap and drag.<br>
+  <span class="hud" id="hud">starting…</span> · <a href="../">lab</a></div>
+<script>
+(() => {
+'use strict';
+const hud = document.getElementById('hud');
+const canvas = document.getElementById('c');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const coarse = matchMedia('(pointer: coarse)').matches;
+const Q = new URLSearchParams(location.search);
+const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'high-performance' });
+if (!gl) { canvas.remove(); hud.textContent = 'WebGL2 unavailable: plain CSS buttons.'; return; }
+document.body.classList.add('gl');
+const MAXB = 8, MAXD = 6;
+const STEPS = +(Q.get('steps') || (coarse ? 40 : 64));
+
+const vs = `#version 300 es
+in vec2 aPos; void main(){ gl_Position = vec4(aPos,0.,1.); }`;
+const fs = `#version 300 es
+precision highp float;
+out vec4 o;
+uniform vec2 res; uniform float dpr, t;
+uniform int nb, nd;
+uniform vec4 rects[${MAXB}];   // cx, cy, half-w, half-h  (CSS px, y down)
+uniform vec4 wob[${MAXB}];     // wobble amp, phase, bulge, unused
+uniform vec4 head, tail;       // the cursor drop: a capsule (x,y,z,r)
+uniform vec4 drops[${MAXD}];   // splash droplets
+uniform vec2 light;
+const vec3 DEEP=vec3(.055,.165,.278), AZURE=vec3(.122,.435,.773), CORAL=vec3(1.,.42,.353), AMBER=vec3(.949,.627,.137), SAND=vec3(.984,.961,.918);
+
+float smin(float a, float b, float k){ float h = max(k-abs(a-b),0.)/k; return min(a,b) - h*h*k*.25; }
+float sdRoundBox(vec3 p, vec3 b, float r){ vec3 q = abs(p)-b; return length(max(q,0.)) + min(max(q.x,max(q.y,q.z)),0.) - r; }
+float sdCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb){
+  vec3 pa = p-a, ba = b-a; float h = clamp(dot(pa,ba)/max(dot(ba,ba),1e-4),0.,1.);
+  return length(pa-ba*h) - mix(ra,rb,h);
+}
+float pill(vec3 p, vec4 r){ // a flattened stadium: full round ends, squashed in depth
+  float s = .55; float rad = r.w;
+  vec3 q = vec3(p.xy - r.xy, p.z/s);
+  return sdRoundBox(q, vec3(max(r.z-rad,0.),0.,0.), rad) * s;
+}
+float map(vec3 p){
+  float d = 1e5;
+  for (int i=0;i<${MAXB};i++){ if(i>=nb) break;
+    vec4 r = rects[i], w = wob[i];
+    float b = pill(p, r);
+    // jelly: a travelling ripple whose amplitude is set (and decays) on the CPU
+    b += w.x * sin((p.x-r.x)*.09 + t*17. + w.y) * sin((p.y-r.y)*.16 - t*11.);
+    // bulge toward the drop
+    vec2 toD = p.xy - head.xy; b -= w.z * 10. * exp(-dot(toD,toD)/2600.);
+    d = min(d, b);
+  }
+  float c = sdCapsule(p, head.xyz, tail.xyz, head.w, tail.w);
+  d = smin(d, c, 46.);
+  for (int i=0;i<${MAXD};i++){ if(i>=nd) break; vec4 q = drops[i];
+    if (q.w > .1) d = smin(d, length(p-q.xyz)-q.w, 26.); }
+  return d;
+}
+vec3 normalAt(vec3 p){
+  const vec2 k = vec2(1,-1); const float e = .6;
+  return normalize(k.xyy*map(p+k.xyy*e) + k.yyx*map(p+k.yyx*e) + k.yxy*map(p+k.yxy*e) + k.xxx*map(p+k.xxx*e));
+}
+vec3 env(vec3 r){ // a fake studio: sand sky, coral horizon, an amber softbox
+  float up = -r.y;
+  vec3 c = mix(CORAL*.9, SAND, smoothstep(-.15,.55,up));
+  c = mix(c, DEEP*1.4, smoothstep(.0,-.7,up));
+  c += AMBER * smoothstep(.93,.99, dot(r, normalize(vec3(-.6,-.5,.62)))) * .8;
+  return c;
+}
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, res.y*dpr - gl_FragCoord.y) / dpr;
+  // cheap 2D bound: skip the march where nothing is near
+  float d0 = map(vec3(px, 0.));
+  float shadow = 0.;
+  if (d0 > 30.) {
+    float ds = map(vec3(px - normalize(px - light + 1e-3)*10. - vec2(0.,-8.), 0.));
+    shadow = (1.-smoothstep(-4., 26., ds)) * .16;
+    o = vec4(DEEP*shadow, shadow); return;
+  }
+  vec3 ro = vec3(px, 120.), rd = vec3(0,0,-1);
+  float z = 0., minD = 1e5; bool hit = false; vec3 p;
+  for (int i=0;i<${STEPS};i++){
+    p = ro + rd*z; float d = map(p); minD = min(minD, d);
+    if (d < .25) { hit = true; break; }
+    z += d; if (z > 240.) break;
+  }
+  if (!hit) {
+    float ds = map(vec3(px - vec2(0.,-8.), 0.));
+    shadow = (1.-smoothstep(-4., 26., ds)) * .16;
+    float a = clamp(1. - minD, 0., 1.);        // 1px silhouette anti-aliasing
+    vec3 c = DEEP*.9; o = vec4(mix(DEEP*shadow, c, a), max(shadow, a)); return;
+  }
+  vec3 n = normalAt(p), v = vec3(0,0,1);
+  vec3 L = normalize(vec3(light, 260.) - p), H = normalize(L+v);
+  float fres = pow(1.-max(n.z,0.), 2.2);
+  vec3 col = mix(DEEP, AZURE*.55, .35 + .35*n.y);
+  col = mix(col, env(reflect(-v,n)), .15 + .75*fres);
+  col += SAND * pow(max(dot(n,H),0.), 110.) * 1.3;
+  col += CORAL * pow(max(dot(n,normalize(vec3(.4,.8,.45))),0.), 6.) * .25 * fres;   // warm kicker from below
+  o = vec4(col, 1.);
+}`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+gl.bindAttribLocation(prog, 0, 'aPos'); gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const U = {}; for (const n of ['res', 'dpr', 't', 'nb', 'nd', 'rects', 'wob', 'head', 'tail', 'drops', 'light']) U[n] = gl.getUniformLocation(prog, n);
+
+// ---------- DOM bridge: every .liquid element becomes a body ----------
+const els = [...document.querySelectorAll('.liquid')].slice(0, MAXB);
+const bodies = els.map(el => ({ el, rect: [0, 0, 0, 0], amp: 0, phase: Math.random() * 6, bulge: 0, inside: false }));
+function measure() { for (const b of bodies) { const r = b.el.getBoundingClientRect(); b.rect = [r.left + r.width / 2, r.top + r.height / 2, r.width / 2, r.height / 2]; } }
+let dpr = 1;
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2);
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+  gl.viewport(0, 0, canvas.width, canvas.height); measure();
+}
+
+// ---------- the drop ----------
+const ptr = { x: innerWidth * .5, y: innerHeight * .62, on: !coarse, seen: 0 };
+const head = { x: ptr.x, y: ptr.y, vx: 0, vy: 0, r: 0 };
+const drops = [];
+addEventListener('pointermove', e => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.on = true; ptr.seen = performance.now(); }, { passive: true });
+addEventListener('pointerdown', e => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.on = true; ptr.seen = performance.now(); if (e.pointerType !== 'mouse') { head.x = ptr.x; head.y = ptr.y; } }, { passive: true });
+document.addEventListener('pointerleave', () => { ptr.on = false; });
+addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') ptr.on = false; });
+for (const b of bodies) b.el.addEventListener('click', () => splash(b));
+function splash(b) {
+  b.amp = reduce ? 0 : 5;
+  if (reduce) return;
+  drops.length = 0;
+  for (let i = 0; i < MAXD; i++) {
+    const a = -Math.PI / 2 + (Math.random() - .5) * 2.4;
+    drops.push({ x: head.x, y: head.y, z: 0, vx: Math.cos(a) * (300 + Math.random() * 340), vy: Math.sin(a) * (420 + Math.random() * 380), vz: Math.random() * 120, r: 6 + Math.random() * 8, home: b, age: 0 });
+  }
+}
+
+let raf = 0, last = performance.now(), frames = 0, acc = 0;
+const rectArr = new Float32Array(MAXB * 4), wobArr = new Float32Array(MAXB * 4), dropArr = new Float32Array(MAXD * 4);
+function frame(now) {
+  raf = requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
+  // magnetism: near a button, the drop's target slides toward the button's edge
+  let tx = ptr.x, ty = ptr.y, near = null, nearD = 1e9;
+  for (const b of bodies) {
+    const [cx, cy, hw, hh] = b.rect;
+    const qx = Math.max(Math.abs(ptr.x - cx) - hw, 0), qy = Math.max(Math.abs(ptr.y - cy) - hh, 0);
+    const d = Math.hypot(qx, qy); if (d < nearD) { nearD = d; near = b; }
+  }
+  if (near && nearD < 70 && !reduce) { const k = 1 - nearD / 70; tx += (near.rect[0] - tx) * k * .22; ty += (near.rect[1] - ty) * k * .35; }
+  if (reduce) { head.x = tx; head.y = ty; head.vx = head.vy = 0; }
+  else { // spring
+    const ax = (tx - head.x) * 260 - head.vx * 19, ay = (ty - head.y) * 260 - head.vy * 19;
+    head.vx += ax * dt; head.vy += ay * dt; head.x += head.vx * dt; head.y += head.vy * dt;
+  }
+  const targetR = ptr.on && !reduce ? 20 : 0;
+  head.r += (targetR - head.r) * Math.min(1, dt * 10);
+  for (const b of bodies) {
+    const isNear = b === near && nearD < 46 && head.r > 4;
+    if (b.inside && !isNear && !reduce) b.amp = Math.max(b.amp, 3.2); // let go: wobble
+    b.inside = isNear;
+    b.bulge += ((b === near && head.r > 4 ? Math.max(0, 1 - nearD / 90) : 0) - b.bulge) * Math.min(1, dt * 8);
+    b.amp *= Math.exp(-dt * 3.2);
+  }
+  for (const d of drops) { // fly, fall, then get pulled home and absorbed
+    d.age += dt;
+    const hx = d.home.rect[0], hy = d.home.rect[1], pull = Math.min(1, Math.max(0, d.age - .45) * 2.2);
+    d.vy += 1500 * dt * (1 - pull); d.vx += (hx - d.x) * 30 * pull * dt; d.vy += (hy - d.y) * 30 * pull * dt;
+    d.vx *= Math.exp(-dt * (1 + 5 * pull)); d.vy *= Math.exp(-dt * (1 + 5 * pull)); d.vz *= Math.exp(-dt * 3);
+    d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+    if (d.age > 1.6) d.r *= Math.exp(-dt * 5);
+  }
+  while (drops.length && drops[drops.length - 1].r < .5) drops.pop();
+  // the tail trails behind along the velocity: a stretched teardrop at speed
+  const sp = Math.hypot(head.vx, head.vy), stretch = Math.min(sp * .045, 60);
+  const tailX = head.x - (sp ? head.vx / sp : 0) * stretch, tailY = head.y - (sp ? head.vy / sp : 0) * stretch;
+  bodies.forEach((b, i) => { rectArr.set(b.rect, i * 4); wobArr.set([b.amp, b.phase, b.bulge, 0], i * 4); });
+  drops.forEach((d, i) => dropArr.set([d.x, d.y, d.z, d.r], i * 4));
+  gl.uniform2f(U.res, innerWidth, innerHeight); gl.uniform1f(U.dpr, dpr); gl.uniform1f(U.t, now / 1000);
+  gl.uniform1i(U.nb, bodies.length); gl.uniform1i(U.nd, drops.length);
+  gl.uniform4fv(U.rects, rectArr); gl.uniform4fv(U.wob, wobArr); gl.uniform4fv(U.drops, dropArr);
+  gl.uniform4f(U.head, head.x, head.y, 0, head.r); gl.uniform4f(U.tail, tailX, tailY, 0, head.r * Math.max(.35, 1 - stretch / 90));
+  gl.uniform2f(U.light, ptr.x, ptr.y - 200);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  frames++; acc += dt;
+  if (acc >= 1) { const fps = frames / acc; hud.textContent = `${fps.toFixed(0)} fps · ${STEPS} march steps · ${canvas.width}×${canvas.height}${reduce ? ' · reduced motion: no drop, no wobble' : ''}`; window.__lab = { fps }; frames = 0; acc = 0; }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } });
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 100); });
+window.__labShot = () => { getSelection().removeAllRanges(); const b = bodies[6]; ptr.x = b.rect[0] - b.rect[2] - 22; ptr.y = b.rect[1] + 4; ptr.on = true; splash(bodies[4]); };
+resize(); raf = requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

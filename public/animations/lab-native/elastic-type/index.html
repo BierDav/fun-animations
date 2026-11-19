@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Elastic type</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,slnt,wdth,wght,GRAD,XTRA,YOPQ@8..144,-10..0,25..151,100..1000,-200..150,323..603,25..135&family=Schibsted+Grotesk:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
+  * { box-sizing: border-box; }
+  html { background: var(--coral); }
+  body { margin: 0; background: var(--coral); color: var(--deep); font-family: "Schibsted Grotesk", system-ui, sans-serif; }
+  :focus-visible { outline: 3px solid var(--deep); outline-offset: 6px; border-radius: 6px; }
+  section { min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(16px, 4vw, 56px); }
+  section + section { min-height: 70svh; }
+  section.dark { background: var(--deep); color: var(--coral); }
+  section.sand { background: var(--sand); color: var(--deep); }
+  .type { font-family: "Roboto Flex", sans-serif; line-height: .86; margin: 0; letter-spacing: -.01em;
+    font-variation-settings: "wght" 460, "wdth" 100, "opsz" 144; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+  .type .line { display: block; width: max-content; white-space: nowrap; }
+  .type .c { display: inline-block; transform-origin: 50% 85%; }
+  .note { font-size: clamp(15px, 1.4vw, 18px); max-width: 40ch; line-height: 1.5; margin: 28px 0 0; }
+
+  .cap { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 430px; z-index: 30; background: var(--deep);
+    color: var(--sand); border-radius: 14px; padding: 10px 14px 12px; font-size: 13px; line-height: 1.45;
+    box-shadow: 0 0 0 1px rgba(251,245,234,.25), 0 10px 40px rgba(0,0,0,.25); }
+  @media (min-width: 900px) { .cap { left: auto; } }
+  .cap summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  .cap p { margin: 6px 0 8px; }
+  .cap a { color: var(--sand); }
+  .cap :focus-visible { outline-color: var(--amber); }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tools button { font: inherit; font-size: 12px; background: rgba(251,245,234,.12); color: var(--sand);
+    border: 1px solid rgba(251,245,234,.25); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .tools button[aria-pressed="true"] { background: var(--coral); color: var(--deep); border-color: var(--coral); }
+  .lvl { width: 54px; height: 6px; border-radius: 3px; background: rgba(251,245,234,.2); overflow: hidden; }
+  .lvl i { display: block; height: 100%; width: 0; background: var(--amber); }
+  .meter { font-variant-numeric: tabular-nums; opacity: .75; font-size: 12px; margin-left: auto; }
+</style>
+</head>
+<body>
+<section>
+  <h1 class="type" id="hero" tabindex="0" aria-label="Headline goes here. Focus and use the left and right arrow keys to stretch the letters.">
+    <span class="line">Headline</span><span class="line">goes here,</span><span class="line">stretched.</span>
+  </h1>
+  <p class="note">Move fast across the letters and they stretch the way you move. Hover slowly and they swell. Leave them alone and they wobble back.</p>
+</section>
+<section class="dark">
+  <p class="type" aria-hidden="true"><span class="line">Scroll fast</span><span class="line">and it smears.</span></p>
+</section>
+<section class="sand">
+  <p class="type" aria-hidden="true"><span class="line">Shout and</span><span class="line">it gets loud.</span></p>
+  <p class="note">The microphone is off until you turn it on in the caption. Audio stays on this device: it only drives the weight axis.</p>
+</section>
+<section class="dark">
+  <p class="type" aria-hidden="true"><span class="line">Footer goes</span><span class="line">here, softly.</span></p>
+</section>
+
+<details class="cap" id="cap">
+  <summary>Elastic type: letters made of rubber</summary>
+  <p>Roboto Flex's width, weight and grade axes follow your cursor's speed and distance, and scroll speed. Optional: let your voice inflate the type. Keyboard: Tab to the headline, then hold the arrow keys.</p>
+  <div class="tools">
+    <button type="button" id="mic" aria-pressed="false">Use microphone</button>
+    <span class="lvl" aria-hidden="true"><i id="lvl"></i></span>
+    <button type="button" id="tilt" hidden aria-pressed="false">Tilt</button>
+    <span class="meter" id="meter">–</span>
+  </div>
+  <p style="margin:8px 0 0;opacity:.75;font-size:12px"><a href="../">Back to the lab</a> · Variable fonts work in every current browser. Microphone needs HTTPS and a permission prompt.</p>
+</details>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (innerWidth >= 900) document.getElementById('cap').open = true;
+  const blocks = [...document.querySelectorAll('.type')];
+  const letters = [];
+  // split into letters, keep spaces as real spaces
+  for (const block of blocks) {
+    for (const line of block.querySelectorAll('.line')) {
+      const text = line.textContent; line.textContent = '';
+      [...text].forEach(ch => {
+        if (ch === ' ') { line.appendChild(document.createTextNode(' ')); return; }
+        const s = document.createElement('span'); s.className = 'c'; s.textContent = ch; s.setAttribute('aria-hidden', 'true');
+        line.appendChild(s);
+        letters.push({ el: s, block, cx: 0, cy: 0,
+          v: { wght: 460, wdth: 100, grad: 0, skew: 0, ty: 0, sy: 1 }, dv: { wght: 0, wdth: 0, grad: 0, skew: 0, ty: 0, sy: 0 }, out: '' });
+      });
+    }
+  }
+  // Size each block so its widest line fills ~82% of the width at rest
+  function fit() {
+    for (const block of blocks) {
+      block.style.fontSize = '100px';
+      const avail = block.parentElement.clientWidth - parseFloat(getComputedStyle(block.parentElement).paddingLeft) * 2;
+      const widest = Math.max(...[...block.querySelectorAll('.line')].map(l => l.scrollWidth));
+      const target = Math.min(avail * (innerWidth < 600 ? 0.86 : 0.8) / widest * 100, innerHeight * 0.3);
+      block.style.fontSize = target.toFixed(1) + 'px';
+      block._fs = target;
+    }
+    measure();
+  }
+  function measure() {
+    for (const L of letters) { const r = L.el.getBoundingClientRect(); L.cx = r.left + r.width / 2; L.cy = r.top + r.height / 2 + scrollY; }
+  }
+
+  // ---------- inputs ----------
+  const ptr = { x: -9999, y: -9999, vx: 0, vy: 0, t: 0, active: false };
+  addEventListener('pointermove', e => {
+    const now = performance.now(), dt = Math.max(8, now - ptr.t);
+    if (ptr.active) { ptr.vx += ((e.clientX - ptr.x) / dt - ptr.vx) * 0.5; ptr.vy += ((e.clientY - ptr.y) / dt - ptr.vy) * 0.5; }
+    ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = now; ptr.active = true;
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { ptr.active = false; ptr.x = ptr.y = -9999; });
+  let lastScroll = scrollY, scrollV = 0;
+  // keyboard: a virtual cursor walks along the headline
+  const hero = document.getElementById('hero');
+  let kb = null;
+  hero.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const own = letters.filter(L => L.block === hero);
+    if (!kb) kb = { i: 0 };
+    kb.i = Math.max(0, Math.min(own.length - 1, kb.i + (e.key === 'ArrowRight' ? 1 : -1)));
+    const L = own[kb.i];
+    const nx = L.cx, ny = L.cy - scrollY;
+    ptr.vx = (nx - ptr.x) / 40; ptr.vy = 0; ptr.x = nx; ptr.y = ny; ptr.t = performance.now(); ptr.active = true;
+  });
+  hero.addEventListener('blur', () => { kb = null; ptr.x = ptr.y = -9999; });
+
+  // microphone: RMS level inflates weight and grade
+  let analyser = null, buf, micLevel = 0, stream = null;
+  const micBtn = document.getElementById('mic'), lvl = document.getElementById('lvl');
+  micBtn.onclick = async () => {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; analyser = null; micBtn.setAttribute('aria-pressed', 'false'); micBtn.textContent = 'Use microphone'; return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const src = ac.createMediaStreamSource(stream);
+      analyser = ac.createAnalyser(); analyser.fftSize = 1024; buf = new Float32Array(analyser.fftSize);
+      src.connect(analyser);
+      micBtn.setAttribute('aria-pressed', 'true'); micBtn.textContent = 'Stop microphone';
+    } catch (err) { micBtn.textContent = 'Microphone unavailable'; }
+  };
+  // tilt: phone roll leans the letters
+  let tilt = 0;
+  const tiltBtn = document.getElementById('tilt');
+  if ('DeviceOrientationEvent' in window && matchMedia('(pointer: coarse)').matches) {
+    tiltBtn.hidden = false;
+    tiltBtn.onclick = async () => {
+      try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return; } catch { return; }
+      tiltBtn.setAttribute('aria-pressed', 'true');
+      addEventListener('deviceorientation', e => { tilt = Math.max(-30, Math.min(30, e.gamma || 0)); });
+    };
+  }
+
+  // ---------- springs ----------
+  const K = 190, C = reduce ? 2 * Math.sqrt(190) : 9;
+  const meter = document.getElementById('meter');
+  let last = performance.now(), fpsEMA = 60, lastMeter = 0;
+  function frame(now) {
+    const dt = Math.min(0.033, (now - last) / 1000); last = now;
+    fpsEMA += (1 / Math.max(dt, 0.001) - fpsEMA) * 0.08;
+    // scroll velocity in px/ms, smoothed
+    const sv = (scrollY - lastScroll) / Math.max(1, dt * 1000); lastScroll = scrollY;
+    scrollV += (sv - scrollV) * 0.25;
+    if (analyser) {
+      analyser.getFloatTimeDomainData(buf);
+      let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const rms = Math.sqrt(s / buf.length);
+      micLevel += (Math.min(1, rms * 9) - micLevel) * (rms * 9 > micLevel ? 0.5 : 0.08);
+      lvl.style.width = (micLevel * 100).toFixed(0) + '%';
+    } else micLevel *= 0.9;
+    const speed = Math.hypot(ptr.vx, ptr.vy);
+    const sm = reduce ? 0 : Math.max(-1, Math.min(1, scrollV / 4));
+    const vh = innerHeight;
+    for (let i = 0; i < letters.length; i++) {
+      const L = letters[i];
+      const y = L.cy - scrollY;
+      if (y < -vh * 0.5 || y > vh * 1.5) continue; // offscreen letters sleep
+      const fs = L.block._fs || 100;
+      const dx = L.cx - ptr.x, dy = y - ptr.y;
+      const g = Math.exp(-(dx * dx + dy * dy) / (fs * fs * 1.1));
+      const st = Math.min(1, speed / 2.2);
+      const T = {
+        wght: 460 + 500 * g * (1 - st * 0.4) + micLevel * 560,
+        wdth: 100 + 51 * g * st * Math.min(1, Math.abs(ptr.vx) / (speed + 1e-3) * 1.4) - Math.abs(sm) * 55,
+        grad: 120 * g + micLevel * 150,
+        skew: -ptr.vx * 9 * g + tilt * 0.6,
+        ty: -sm * fs * 0.22 * (0.6 + 0.4 * Math.sin(i * 0.9)),
+        sy: 1 + Math.abs(sm) * 0.25 + g * st * Math.abs(ptr.vy) / (speed + 1e-3) * 0.25
+      };
+      let out = '';
+      for (const k in T) {
+        const f = K * (T[k] - L.v[k]) - C * L.dv[k];
+        L.dv[k] += f * dt; L.v[k] += L.dv[k] * dt;
+      }
+      const wght = Math.max(100, Math.min(1000, L.v.wght)), wdth = Math.max(25, Math.min(151, L.v.wdth)), grad = Math.max(-200, Math.min(150, L.v.grad));
+      out = `"wght" ${wght.toFixed(0)}, "wdth" ${wdth.toFixed(1)}, "GRAD" ${grad.toFixed(0)}, "opsz" 144|translateY(${L.v.ty.toFixed(1)}px) skewX(${L.v.skew.toFixed(2)}deg) scaleY(${L.v.sy.toFixed(3)})`;
+      if (out !== L.out) {
+        const [fvs, tf] = out.split('|');
+        L.el.style.fontVariationSettings = fvs; L.el.style.transform = tf; L.out = out;
+      }
+    }
+    ptr.vx *= 0.86; ptr.vy *= 0.86;
+    if (now - lastMeter > 500) { lastMeter = now; meter.textContent = `${letters.length} letters, ${Math.round(fpsEMA)} fps`; window.__lab = { fps: fpsEMA, letters: letters.length }; }
+    requestAnimationFrame(frame);
+  }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { fit(); requestAnimationFrame(frame); });
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fit, 120); });
+  // letter centres drift as neighbours change width; re-measure when idle
+  setInterval(() => { if (Math.hypot(ptr.vx, ptr.vy) < 0.01 && Math.abs(scrollV) < 0.01) measure(); }, 700);
+})();
+</script>
+</body>
+</html>

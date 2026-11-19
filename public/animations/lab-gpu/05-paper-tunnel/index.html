@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paper Tunnel</title>
+<style>
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
+  * { box-sizing: border-box; }
+  html { background: var(--sand); }
+  body { margin: 0; color: var(--deep); font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  section { height: 100vh; height: 100svh; position: relative; padding: clamp(16px, 5vw, 64px); display: flex; flex-direction: column; justify-content: center; }
+  /* The sheets carry the visible type; the DOM headings stay for assistive tech and the no-WebGL fallback. */
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body.nogl .sr { position: static; width: auto; height: auto; clip-path: none; white-space: normal; font-size: clamp(36px, 7vw, 96px); font-weight: 800; letter-spacing: -.03em; margin: 0; }
+  body.nogl section:nth-child(2) { background: var(--coral); } body.nogl section:nth-child(3) { background: var(--azure); color: var(--sand); }
+  body.nogl section:nth-child(4) { background: var(--amber); } body.nogl section:nth-child(5) { background: var(--deep); color: var(--sand); }
+  .cap { position: fixed; left: 12px; bottom: 12px; z-index: 10; max-width: min(380px, calc(100vw - 24px));
+    font: 12px/1.45 ui-monospace, Menlo, monospace; background: rgba(14,42,71,.88); color: var(--sand); padding: 8px 11px; border-radius: 8px; }
+  .cap b { color: var(--coral); } .cap a { color: var(--sand); } .cap .hud { opacity: .65; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<main>
+  <section><h2 class="sr">Headline goes here</h2></section>
+  <section><h2 class="sr">Section two goes here</h2></section>
+  <section><h2 class="sr">Section three goes here</h2></section>
+  <section><h2 class="sr">Section four goes here</h2></section>
+  <section><h2 class="sr">Say hello</h2></section>
+</main>
+<div class="cap" role="note"><b>05 · Paper tunnel</b><br>
+  Every section is a sheet of cut paper, and the way to the next one is through the hole. Scroll (or swipe) to fly through; the faster you go, the coarser the print gets.<br>
+  <span class="hud" id="hud">starting…</span> · <a href="../">lab</a></div>
+<script type="module">
+import * as THREE from 'three';
+const hud = document.getElementById('hud');
+const canvas = document.getElementById('c');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const coarse = matchMedia('(pointer: coarse)').matches;
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { document.body.classList.add('nogl'); canvas.remove(); hud.textContent = 'WebGL unavailable: plain sections.'; await new Promise(() => {}); } // stop here quietly
+const DPR = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2);
+renderer.setPixelRatio(DPR);
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // shaders below work directly in display values
+
+const SHEETS = [
+  { bg: '#FBF5EA', ink: '#0E2A47', title: ['Headline', 'goes here'], kicker: '01 — Scroll to go through', shape: 0 },
+  { bg: '#FF6B5A', ink: '#0E2A47', title: ['Section two', 'goes here'], kicker: '02 — A window', shape: 1 },
+  { bg: '#1F6FC5', ink: '#FBF5EA', title: ['Section three', 'goes here'], kicker: '03 — A flower', shape: 2 },
+  { bg: '#F2A023', ink: '#0E2A47', title: ['Section four', 'goes here'], kicker: '04 — A wave', shape: 3 },
+  { bg: '#0E2A47', ink: '#FBF5EA', title: ['Say hello'], kicker: '05 — The last sheet has no hole', shape: -1 },
+];
+const GAP = 12, REST = 7, FOV = 50;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0E2A47');
+const camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, .05, 120);
+const restH = () => 2 * REST * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+
+const HOLE_GLSL = `
+float sdRB(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.)) + min(max(q.x,q.y),0.) - r; }
+float holeSDF(vec2 p, float shape, float r, float t){
+  if (shape < .5) return length(p) - r;
+  if (shape < 1.5) return sdRB(p, vec2(r*1.15, r*.85), r*.22);
+  if (shape < 2.5) { float a = atan(p.y,p.x); return length(p) - r*(1. + .14*sin(a*6. + t*.25)); }
+  return sdRB(vec2(p.x, p.y + sin(p.x/r*4. + t*.6)*r*.16), vec2(r*1.45, r*.42), r*.42);
+}`;
+const sheetVS = `varying vec2 vUv; varying vec2 vP; void main(){ vUv = uv; vP = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+const sheetFS = `
+uniform vec3 color; uniform sampler2D map; uniform float useMap, shape, holeR, t, prevShape, prevR, hasPrev, camDist;
+uniform vec2 hole, prevHole, texOrigin, texSize;
+varying vec2 vUv; varying vec2 vP;
+${HOLE_GLSL}
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.),f.x), f.y); }
+void main(){
+  float d = shape < -.5 ? 1e3 : holeSDF(vP - hole, shape, holeR, t);
+  if (d < 0.) discard;
+  vec3 c = color;
+  c *= .965 + .05*noise(vP*55.) + .02*noise(vP*7.);                // paper fibre
+  if (useMap > .5) {
+    vec2 tuv = (vP - texOrigin)/texSize;
+    if (all(greaterThan(tuv, vec2(0.))) && all(lessThan(tuv, vec2(1.)))) { vec4 tx = texture2D(map, tuv); c = mix(c, tx.rgb, tx.a); }
+  }
+  // the cut edge: a thin bright bevel, then a soft lip of shadow
+  float aa = fwidth(d);
+  c = mix(c, min(c*1.25+.06, vec3(1.)), 1.-smoothstep(0., aa*2.5, d));
+  c *= mix(.86, 1., smoothstep(0., .22, d));
+  // light pool: the sheet in front shadows this one everywhere except through its hole
+  if (hasPrev > .5) {
+    float pd = holeSDF((vP - prevHole - vec2(.25,-.35))/1.12, prevShape, prevR, t);
+    c *= mix(.62, 1.04, 1.-smoothstep(-.15, .9, pd));
+  }
+  c = mix(c, vec3(.055,.165,.278), smoothstep(26., 60., camDist)*.85);  // depth haze into deep
+  gl_FragColor = vec4(c, 1.);
+}`;
+
+const sheets = SHEETS.map((s, k) => {
+  const canvas2 = document.createElement('canvas');
+  const map = new THREE.CanvasTexture(canvas2); map.anisotropy = 4; map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;
+  const u = {
+    color: { value: new THREE.Color(s.bg) }, map: { value: map }, useMap: { value: 1 }, shape: { value: s.shape }, holeR: { value: 1 }, t: { value: 0 },
+    hole: { value: new THREE.Vector2() }, prevHole: { value: new THREE.Vector2() }, prevShape: { value: 0 }, prevR: { value: 1 }, hasPrev: { value: k > 0 ? 1 : 0 },
+    texOrigin: { value: new THREE.Vector2() }, texSize: { value: new THREE.Vector2(1, 1) }, camDist: { value: 0 },
+  };
+  u.color.value.setStyle(s.bg, THREE.LinearSRGBColorSpace);
+  const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: sheetVS, fragmentShader: sheetFS });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), mat);
+  mesh.position.z = -GAP * k; scene.add(mesh);
+  return { ...s, k, mesh, u, canvas2, map, baseR: 1, holeXY: new THREE.Vector2() };
+});
+
+function layout() {
+  const aspect = innerWidth / innerHeight, vh = restH(), vw = vh * aspect, portrait = aspect < .85;
+  const texW = Math.min(2048, Math.round(innerWidth * DPR)), texH = Math.round(texW / aspect);
+  for (const s of sheets) {
+    s.baseR = portrait ? vw * .26 : vh * .19;
+    s.holeXY.set(portrait ? 0 : vw * .24, portrait ? -vh * .2 : -vh * .04);
+    if (s.shape === 3) s.baseR *= .8;
+    // the type is drawn into a texture that exactly covers the resting view of its sheet
+    s.u.texOrigin.value.set(-vw / 2, -vh / 2); s.u.texSize.value.set(vw, vh);
+    const cv = s.canvas2; cv.width = texW; cv.height = texH; const c = cv.getContext('2d');
+    c.clearRect(0, 0, texW, texH); c.fillStyle = s.ink;
+    const pad = texW * (portrait ? .07 : .06), size = Math.min(texW * (portrait ? .13 : .072), texH * .13);
+    c.font = `600 ${Math.round(size * .2)}px ui-monospace, Menlo, monospace`; c.textBaseline = 'alphabetic';
+    const top = portrait ? texH * .16 : texH * .36;
+    c.fillText(s.kicker, pad, top - size * .55);
+    c.font = `800 ${Math.round(size)}px ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`;
+    c.letterSpacing = `${-size * .03}px`;
+    s.title.forEach((line, i) => c.fillText(line, pad, top + size * (i + .75) * .98));
+    c.letterSpacing = '0px';
+    c.font = `400 ${Math.round(size * .24)}px ui-sans-serif, system-ui, sans-serif`; c.globalAlpha = .8;
+    c.fillText('Supporting copy goes here, one or two lines.', pad, top + size * (s.title.length + .55));
+    c.globalAlpha = 1;
+    s.map.needsUpdate = true;
+  }
+}
+
+// ---------- post: chromatic aberration and print dither, both driven by speed ----------
+const rt = new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
+const post = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: { tDiffuse: { value: rt.texture }, speed: { value: 0 }, fade: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float speed, fade; varying vec2 vUv;
+  const float B[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+  void main(){
+    vec2 c = vUv - .5; float amt = clamp(speed,0.,3.)*.012;
+    vec3 col = vec3(texture2D(tDiffuse, vUv - c*amt).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + c*amt*1.4).b);
+    float levels = mix(64., 4., smoothstep(.15, 2.2, speed));
+    int i = int(mod(gl_FragCoord.x,4.)) + int(mod(gl_FragCoord.y,4.))*4;
+    col = floor(col*levels + B[i]/16. )/levels;
+    col *= 1. - dot(c,c)*.35*smoothstep(.0,1.5,speed);
+    col = mix(col, vec3(.984,.961,.918), fade);
+    gl_FragColor = vec4(col, 1.);
+  }`, depthTest: false, depthWrite: false }));
+const postScene = new THREE.Scene(); postScene.add(post);
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function resize() {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  rt.setSize(Math.round(innerWidth * DPR), Math.round(innerHeight * DPR));
+  layout();
+}
+resize();
+let rtm; addEventListener('resize', () => { clearTimeout(rtm); rtm = setTimeout(resize, 150); });
+
+// ---------- motion ----------
+const ptr = new THREE.Vector2();
+addEventListener('pointermove', e => ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight * 2 - 1)), { passive: true });
+const P = REST / GAP; // where along a section's scroll the camera crosses the sheet
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+let s = 0, sv = 0, lastS = 0, fade = 0, lastSection = 0, speedSm = 0;
+const timer = new THREE.Timer(); timer.connect(document);
+const look = new THREE.Vector3();
+let frames = 0, acc = 0;
+function frame() {
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 1 / 30), t = timer.getElapsed();
+  const target = Math.min(scrollY / innerHeight, SHEETS.length - 1);
+  if (reduce) { // no flight: cut between sections through a quick sand fade
+    const sec = Math.round(target); if (sec !== lastSection) { fade = 1; lastSection = sec; } s = sec;
+  } else s = THREE.MathUtils.damp(s, target, 4.5, dt);
+  fade = Math.max(0, fade - dt * 4);
+  speedSm = THREE.MathUtils.damp(speedSm, Math.abs(s - lastS) / Math.max(dt, 1e-3), 8, dt); lastS = s;
+  const k = Math.min(Math.floor(s), SHEETS.length - 2), f = s - k;
+  // holes open as the camera approaches, and the camera threads the current one
+  sheets.forEach((sh, i) => {
+    const open = 1 + 3.4 * sstep(i + .12, i + P, s);
+    sh.u.holeR.value = sh.baseR * open; sh.u.hole.value.copy(sh.holeXY); sh.u.t.value = t;
+    if (i > 0) { const p = sheets[i - 1]; sh.u.prevHole.value.copy(p.holeXY); sh.u.prevR.value = p.baseR * (1 + 3.4 * sstep(i - 1 + .12, i - 1 + P, s)); sh.u.prevShape.value = p.shape; }
+  });
+  const w = f < P ? sstep(0, P, f) : 1 - sstep(P, 1, f);
+  const hx = sheets[k].holeXY.x * w, hy = sheets[k].holeXY.y * w;
+  const camZ = REST - GAP * s;
+  camera.position.set(hx + (reduce ? 0 : ptr.x * .35), hy + (reduce ? 0 : ptr.y * .22), camZ);
+  look.set(hx * .6, hy * .6, camZ - 10); camera.lookAt(look);
+  if (!reduce) camera.rotateZ(Math.sin(t * .4) * .01 + speedSm * .03 * Math.sign(hx || 1));
+  sheets.forEach(sh => { sh.u.camDist.value = camZ - sh.mesh.position.z; sh.mesh.visible = sh.mesh.position.z < camZ + .01; });
+  post.material.uniforms.speed.value = reduce ? 0 : speedSm;
+  post.material.uniforms.fade.value = fade;
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  frames++; acc += dt;
+  if (acc >= 1) { const fps = frames / acc; hud.textContent = `${fps.toFixed(0)} fps · ${renderer.info.render.calls} draw call(s) · DPR ${DPR} · speed ${speedSm.toFixed(2)}${reduce ? ' · reduced motion: cuts instead of flight' : ''}`; window.__lab = { fps }; frames = 0; acc = 0; }
+}
+renderer.setAnimationLoop(frame);
+document.addEventListener('visibilitychange', () => renderer.setAnimationLoop(document.hidden ? null : frame));
+// verification hook: park mid-flight, just before the camera threads sheet 2's window
+window.__labShot = () => { scrollTo(0, innerHeight * 1.22); };
+</script>
+</body>
+</html>
