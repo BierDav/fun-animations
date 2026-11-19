@@ -20,12 +20,16 @@
     font-size: clamp(46px, 10vw, 140px); line-height: .9; letter-spacing: -.02em; max-width: 10ch; }
   .under p { max-width: 34ch; margin: 22px auto 26px; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.5; opacity: .85; }
   .under .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .btn { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 14px 22px; cursor: pointer; }
+  .btn { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 14px 22px; cursor: pointer;
+    transition: background-color .15s, color .15s, scale .15s; }
   .btn.primary { background: var(--coral); color: var(--deep); }
+  .btn.primary:hover { background: #ff8273; }
   .btn.ghost { background: transparent; color: var(--sand); box-shadow: inset 0 0 0 2px var(--sand); }
+  .btn.ghost:hover { background: var(--sand); color: var(--deep); }
+  .btn:active { scale: .96; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
-  .under { user-select: none; -webkit-user-select: none; }
-  body { touch-action: none; }
+  /* The whole hero is the dune; only it needs raw touch input (the caption keeps normal gestures). */
+  .under { user-select: none; -webkit-user-select: none; touch-action: none; }
   .tipL .under, .tipL canvas { rotate: -2deg; } .tipR .under, .tipR canvas { rotate: 2deg; }
   canvas { transition: rotate .4s cubic-bezier(.2,0,0,1); }
 
@@ -39,7 +43,15 @@
   .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .tools button, .tools select { font: inherit; font-size: 12px; background: rgba(251,245,234,.12); color: var(--sand);
     border: 1px solid rgba(251,245,234,.25); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .tools button:hover, .tools select:hover { background: rgba(251,245,234,.24); }
+  .tools button:active { scale: .96; }
   .tools button[aria-pressed="true"] { background: var(--sand); color: var(--deep); }
+  .toast { position: fixed; left: 50%; top: 16px; z-index: 100; translate: -50% -180%; max-width: calc(100vw - 32px);
+    background: var(--sand); color: var(--deep); font-weight: 600; font-size: 14px; line-height: 1.3; text-align: center;
+    padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 0 2px var(--deep), 0 10px 30px rgba(0,0,0,.35);
+    transition: translate .3s cubic-bezier(.2,0,0,1); pointer-events: none; }
+  .toast.show { translate: -50% 0; }
+  @media (prefers-reduced-motion: reduce) { .toast, .btn { transition: none; } }
   .meter { font-variant-numeric: tabular-nums; opacity: .75; font-size: 12px; margin-left: auto; }
 </style>
 </head>
@@ -51,10 +63,11 @@
 </div>
 <canvas id="cv" aria-hidden="true"></canvas>
 <canvas id="air" aria-hidden="true"></canvas>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
 
 <details class="cap" id="cap">
   <summary>Sand dig: the hero is buried</summary>
-  <p>Drag to push sand around; flick hard to throw it off the screen. It slides back at its natural angle. Phones: <b>Tilt</b> pours the dune sideways. Desktop: hold ← or → to tip the page. <b>Wave</b> washes it all away; Tab to a button and the sand around it blows off.</p>
+  <p>Drag to push sand around; flick hard to throw it off the screen. It slides back at its natural angle. Phones: <b>Tilt</b> pours the dune sideways. Desktop: hold ← or → to tip the page. <b>Wave</b> washes it all away. Clicking a buried button digs it out; click again to use it. Tab to a button and the sand around it blows off.</p>
   <div class="tools">
     <button type="button" id="wave">Wave</button>
     <button type="button" id="bury">Bury again</button>
@@ -62,7 +75,7 @@
     <select id="grain" aria-label="Grain size"><option value="4">Coarse 4px</option><option value="3" selected>Medium 3px</option><option value="2">Fine 2px</option><option value="1">Dust 1px</option></select>
     <span class="meter" id="meter">–</span>
   </div>
-  <p style="margin:8px 0 0;opacity:.75;font-size:12px"><a href="../">Back to the lab</a> · Canvas 2D cellular automaton, no libraries. Every current browser; tilt needs a phone (iOS asks permission).</p>
+  <p style="margin:8px 0 0;opacity:.75;font-size:12px">Canvas 2D cellular automaton, no libraries. Every current browser; tilt needs a phone (iOS asks permission).</p>
 </details>
 
 <script>
@@ -179,6 +192,7 @@
       const nx = p.x + p.vx * dt / 16, ny = p.y + p.vy * dt / 16;
       if (nx < -2 || nx > cols + 2 || ny > rows + 2) continue;            // thrown off-screen: gone
       const cx = nx | 0, cy = ny | 0;
+      if (p.ghost && ny >= 0 && cx >= 0 && cx < cols && cy < rows && (grid[cy * cols + cx] || cy >= rows - 1)) continue; // spray: gone on landing
       if (ny >= 0 && cx >= 0 && cx < cols && cy < rows && grid[cy * cols + cx]) {
         // landed: settle in the last free cell along the way back
         let lx = p.x | 0, ly = p.y | 0;
@@ -197,7 +211,9 @@
   // ---------- brush: push sand along the stroke, throw it when fast ----------
   let ptr = null;
   const R = () => Math.max(4, Math.round((coarse ? 34 : 28) / CS));
+  let brushes = 0;
   function brush(px, py, vx, vy) {
+    brushes++;
     const r = R(), cx = px / CS, cy = py / CS;
     const sp = Math.hypot(vx, vy);
     const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(cols - 1, Math.ceil(cx + r));
@@ -223,13 +239,68 @@
     }
     wake(x0, y0, x1, y1);
   }
+  // ---------- controls are islands ----------
+  const toastEl = document.getElementById('toast'); let toastT = 0;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+  // Is the control buried where the pointer is? (share of sand cells in a small disc)
+  function buriedAt(px, py) {
+    const r = Math.max(2, Math.round(8 / CS)), cx = Math.floor(px / CS), cy = Math.floor(py / CS);
+    let n = 0, full = 0;
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= cols || y >= rows || (x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+      n++; if (grid[y * cols + x]) full++;
+    }
+    return n > 0 && full / n > 0.25;
+  }
+  // Dig a control out (keyboard focus, or a click on a buried button). Clearing only its box would refill at once,
+  // so this digs a crater whose walls stand at 45 degrees, the angle this sand rests at, up to the surface.
+  // Grains near the control fly off as spray that vanishes on landing; the rest of the crater is simply removed.
+  function blowOff(el) {
+    const r = el.getBoundingClientRect(), m = 24;
+    const xl = (r.left - m) / CS, xr = (r.right + m) / CS, yt = (r.top - m) / CS;
+    const yb = Math.min(rows - 1, Math.ceil((r.bottom + m) / CS)), cx = (xl + xr) / 2, cy = (yt + yb) / 2;
+    let bx0 = cols, bx1 = 0, k = 0;
+    for (let y = 0; y <= yb; y++) {
+      const spread = Math.max(0, yt - y);
+      const xa = Math.max(0, Math.floor(xl - spread)), xb = Math.min(cols - 1, Math.ceil(xr + spread));
+      if (xa < bx0) bx0 = xa; if (xb > bx1) bx1 = xb;
+      for (let x = xa; x <= xb; x++) {
+        const i = y * cols + x; if (!grid[i]) continue;
+        if (!reduce && y >= yt - 40 / CS && (k++ & 1) === 0) {
+          const ox = x - cx, oy = y - cy, d = Math.hypot(ox, oy) || 1;
+          launch(x, y, ox / d * 3 + (Math.random() - .5) * 2, -2.5 - Math.random() * 3);
+          parts[parts.length - 1].ghost = true;
+        } else grid[i] = 0;
+      }
+    }
+    if (bx0 <= bx1) { wake(bx0, 0, bx1, yb); render(bx0, 0, bx1, yb); }
+  }
+  let swallowClick = false, hinted = false;
   addEventListener('pointerdown', e => {
-    if (e.target.closest('.cap')) return;
-    ptr = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+    if (e.target.closest('.cap') || e.button !== 0) return;
+    swallowClick = false;
+    const ctl = e.target.closest('#under :is(a, button)');
+    ptr = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), moved: 0, ctl, armed: !ctl,
+      slop: e.pointerType === 'touch' ? 10 : 5 };
+    if (ctl) {
+      // Pressing a control never shoves sand. A buried one is dug out instead, and this click is used up.
+      if (buriedAt(e.clientX, e.clientY)) {
+        blowOff(ctl); swallowClick = true;
+        if (!hinted) { hinted = true; toast('Dug it out. Click again to use it.'); }
+      }
+      return;
+    }
     brush(e.clientX, e.clientY, 0, 0);
   });
   addEventListener('pointermove', e => {
     if (!ptr) return;
+    if (!ptr.armed) { // a drag that starts on a control digs only once it is a real drag
+      if (Math.hypot(e.clientX - ptr.sx, e.clientY - ptr.sy) <= ptr.slop) return;
+      ptr.armed = true; swallowClick = true;
+    }
     const now = performance.now(), dt = Math.max(8, now - ptr.t);
     const vx = (e.clientX - ptr.x) / CS / dt * 16, vy = (e.clientY - ptr.y) / CS / dt * 16; // cells per frame
     const dist = Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y), n = Math.max(1, Math.ceil(dist / (R() * CS * 0.5)));
@@ -238,23 +309,19 @@
   });
   const up = () => { ptr = null; };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
-  // a click on a buried button does nothing until it is dug out
-  document.getElementById('under').addEventListener('click', e => {
-    const x = Math.floor(e.clientX / CS), y = Math.floor(e.clientY / CS);
-    if (e.detail && grid[y * cols + x]) { e.preventDefault(); e.stopPropagation(); }
+  // A click that dug a button out (or ended a dig-drag) is used up; a click on a dug-out button runs its action.
+  const under = document.getElementById('under');
+  under.addEventListener('click', e => {
+    if (e.detail && swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); }
   }, true);
+  under.addEventListener('click', e => {
+    const c = e.target.closest('a, button'); if (!c) return;
+    e.preventDefault();
+    toast(`${c.textContent.trim()}: placeholder action`);
+  });
   // keyboard: focusing a buried control blows the sand off it
-  document.getElementById('under').addEventListener('focusin', e => {
-    const r = e.target.getBoundingClientRect();
-    const x0 = Math.max(0, Math.floor((r.left - 30) / CS)), x1 = Math.min(cols - 1, Math.ceil((r.right + 30) / CS));
-    const y0 = Math.max(0, Math.floor((r.top - 30) / CS)), y1 = Math.min(rows - 1, Math.ceil((r.bottom + 30) / CS));
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const ox = x - cx, oy = y - cy, d = Math.hypot(ox, oy) || 1;
-      if (reduce) { grid[y * cols + x] = 0; continue; }
-      launch(x, y, ox / d * 2.5 + (Math.random() - .5), -Math.abs(oy / d) * 2 - Math.random() * 2);
-    }
-    wake(x0, y0, x1, y1); render(x0, y0, x1, y1);
+  under.addEventListener('focusin', e => {
+    if (e.target.matches(':focus-visible') && e.target.matches('a, button')) blowOff(e.target);
   });
 
   // ---------- controls ----------
@@ -267,7 +334,8 @@
   document.getElementById('grain').onchange = e => { CS = +e.target.value; setup(true); };
   const keys = new Set();
   addEventListener('keydown', e => {
-    if (e.target.closest('select')) return;
+    // arrow keys tip the page only when focus is not on a control or form field
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('a, button, input, select, textarea, summary, [contenteditable]')) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { keys.add(e.key); e.preventDefault(); updateTip(); }
   });
   addEventListener('keyup', e => { keys.delete(e.key); updateTip(); });
@@ -280,10 +348,27 @@
   const tiltBtn = document.getElementById('tilt');
   if ('DeviceOrientationEvent' in window && coarse) {
     tiltBtn.hidden = false;
+    let onTilt = null, noData = 0;
+    const tiltOff = msg => {
+      if (onTilt) removeEventListener('deviceorientation', onTilt);
+      onTilt = null; clearTimeout(noData); setGravity([0, 1]);
+      tiltBtn.setAttribute('aria-pressed', 'false');
+      if (msg) toast(msg);
+    };
     tiltBtn.onclick = async () => {
-      try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return; } catch { return; }
+      if (onTilt) return tiltOff('Tilt off');
+      // iOS asks for permission; inside an iframe the host must also allow accelerometer and gyroscope.
+      try {
+        if (typeof DeviceOrientationEvent.requestPermission === 'function' &&
+            await DeviceOrientationEvent.requestPermission() !== 'granted') return toast('Tilt: motion access was refused');
+      } catch { return toast('Tilt: motion access is not available here'); }
+      let got = false;
       tiltBtn.setAttribute('aria-pressed', 'true');
-      addEventListener('deviceorientation', e => {
+      toast('Tilt on: the dune follows the phone');
+      noData = setTimeout(() => { if (!got) tiltOff('Tilt: no motion data. The sensor is blocked or missing.'); }, 1500);
+      addEventListener('deviceorientation', onTilt = e => {
+        if (e.beta == null) return;
+        got = true;
         const ang = ((screen.orientation && screen.orientation.angle) || 0) * Math.PI / 180;
         let gx = Math.sin((e.gamma || 0) * Math.PI / 180), gy = Math.sin((e.beta || 0) * Math.PI / 180);
         [gx, gy] = [gx * Math.cos(-ang) - gy * Math.sin(-ang), gx * Math.sin(-ang) + gy * Math.cos(-ang)];
@@ -326,6 +411,7 @@
     }
     requestAnimationFrame(frame);
   }
+  window.__labToast = () => toastEl.textContent; window.__labBrushes = () => brushes; window.__labBuried = (x, y) => buriedAt(x, y);
   window.__labGrain = v => { CS = v; setup(true); };
   window.__labRain = () => { for (let i = 0; i < grid.length; i++) if (Math.random() < 0.5) grid[i] = 0; wake(0, 0, cols - 1, rows - 1); };
   setup(true);

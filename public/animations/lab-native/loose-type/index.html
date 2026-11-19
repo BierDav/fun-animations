@@ -31,9 +31,15 @@
   .b.loose::before { transform: translateY(-18px) scale(.1); opacity: 0; transition-duration: .18s; }
   .b.settling { transition: transform .32s cubic-bezier(.175,.885,.32,1.275); }
 
-  nav a.b { color: var(--deep); text-decoration: none; font-weight: 600; padding: 8px 10px; border-radius: 999px; }
-  nav a.b:hover { background: rgba(31,111,197,.1); }
+  nav a.b { color: var(--deep); text-decoration: none; font-weight: 600; padding: 8px 10px; border-radius: 999px;
+    transition: background-color .15s, color .15s; }
+  nav a.b:hover { background: rgba(31,111,197,.12); }
   .pill { background: var(--deep); color: var(--sand) !important; padding: 10px 16px !important; }
+  nav a.pill:hover { background: var(--azure); }
+  /* Controls are islands: a click does the control's job, only a real drag tears it off its pin. */
+  .stage :is(a, button).b { cursor: pointer; -webkit-user-drag: none; }
+  .stage :is(a, button).b.held { cursor: grabbing; }
+  .stage :is(a, button).b:active:not(.loose) { scale: .96; }
 
   h1 { margin: 0; font-family: "Bricolage Grotesque", sans-serif; font-weight: 750;
     font-variation-settings: "wdth" 78, "opsz" 96; font-size: clamp(44px, min(9.5vw, 13vh), 136px); line-height: .92;
@@ -42,8 +48,11 @@
   .sub { margin: 0; max-width: 36ch; font-size: clamp(16px, 1.6vw, 20px); line-height: 1.45; }
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
   .btn { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 14px 22px; }
+  .btn { transition: background-color .15s, color .15s; }
   .btn.primary { background: var(--coral); color: var(--deep); }
+  .btn.primary:hover { background: #ff8273; }
   .btn.ghost { background: transparent; box-shadow: inset 0 0 0 2px var(--deep); color: var(--deep); }
+  .btn.ghost:hover { background: var(--deep); color: var(--sand); }
   .tiles { display: flex; gap: 12px; flex-wrap: wrap; }
   .tile { width: clamp(92px, 16vw, 180px); aspect-ratio: 4/3; border-radius: 14px; padding: 12px; font-weight: 650;
     display: flex; align-items: flex-end; font-size: 14px; }
@@ -69,7 +78,16 @@
   .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .tools button, .tools select { font: inherit; font-size: 12px; background: rgba(251,245,234,.12); color: var(--sand);
     border: 1px solid rgba(251,245,234,.25); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .tools button:hover, .tools select:hover { background: rgba(251,245,234,.24); }
+  .tools button:active { scale: .96; }
   .tools button[aria-pressed="true"] { background: var(--sand); color: var(--deep); }
+  .cap :focus-visible { outline-color: var(--amber); }
+  .toast { position: fixed; left: 50%; top: 16px; z-index: 100; translate: -50% -180%; max-width: calc(100vw - 32px);
+    background: var(--deep); color: var(--sand); font-weight: 600; font-size: 14px; line-height: 1.3; text-align: center;
+    padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 0 2px var(--sand), 0 10px 30px rgba(14,42,71,.25);
+    transition: translate .3s cubic-bezier(.2,0,0,1); pointer-events: none; }
+  .toast.show { translate: -50% 0; }
+  @media (prefers-reduced-motion: reduce) { .toast, .btn, nav a.b { transition: none; } }
   .meter { font-variant-numeric: tabular-nums; opacity: .8; font-size: 12px; margin-left: auto; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>
@@ -77,11 +95,11 @@
 <body>
 <div class="stage" id="stage">
   <nav aria-label="Placeholder">
-    <a class="b" href="#">Work</a>
-    <a class="b" href="#">Studio</a>
-    <a class="b" href="#">Notes</a>
+    <a class="b" href="#work" draggable="false">Work</a>
+    <a class="b" href="#studio" draggable="false">Studio</a>
+    <a class="b" href="#notes" draggable="false">Notes</a>
     <span class="spacer"></span>
-    <a class="b pill" href="#">Say hello</a>
+    <a class="b pill" href="#hello" draggable="false">Say hello</a>
   </nav>
   <h1 id="headline" aria-label="Headline goes here, held up by tiny pins">
     <span class="b">Headline</span><span class="b">goes</span><span class="b">here,</span><span class="b">held</span><span class="b">up</span><span class="b">by</span><span class="b">tiny</span><span class="b">pins.</span>
@@ -101,7 +119,7 @@
 
 <details class="cap" id="cap">
   <summary>Loose type: the page is only pinned on</summary>
-  <p>Pull any word, button or tile until its pin pops, then throw it. Hits knock other pieces loose. <b>Put back</b> (or R) springs everything home. Keyboard: focus a link or button and press L to unpin it. On a phone, <b>Tilt</b> steers gravity.</p>
+  <p>Pull any word, button or tile until its pin pops, then throw it. Hits knock other pieces loose. A plain click still works. <b>Put back</b> (or R) springs everything home. Keyboard: focus a link or button and press L to unpin it. On a phone, <b>Tilt</b> steers gravity.</p>
   <div class="tools">
     <button type="button" id="dropAll">Drop all</button>
     <button type="button" id="reset">Put back</button>
@@ -110,9 +128,10 @@
     <select id="stressN" aria-label="Number of fine-print bodies"><option>200</option><option selected>600</option><option>1200</option></select>
     <span class="meter" id="meter" aria-live="off">–</span>
   </div>
-  <p style="margin:8px 0 0;opacity:.7;font-size:12px"><a href="../">Back to the lab</a> · matter.js 0.20, works in every current browser.</p>
+  <p style="margin:8px 0 0;opacity:.7;font-size:12px">matter.js 0.20, works in every current browser.</p>
 </details>
 <p class="sr" aria-live="polite" id="live"></p>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
 
 <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
 <script>
@@ -201,16 +220,22 @@
 
   // ---------- Pointer: pull until the pin pops, then drag + throw ----------
   const TEAR = 30;
-  let drag = null; // { it, id, sx, sy, constraint, torn, moved, hist:[] }
+  const isControl = el => el.matches('a, button');
+  let drag = null; // { it, id, sx, sy, slop, constraint, torn, moved, ctl }
   stage.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
     const el = e.target.closest('.b');
     if (!el || !byEl.has(el) || drag) return;
     const it = byEl.get(el);
-    e.preventDefault();
+    const ctl = isControl(el);
+    // Words and tiles: no text selection. Controls keep their native press (focus, :active, click).
+    if (!ctl) e.preventDefault();
     el.setPointerCapture(e.pointerId);
-    drag = { it, id: e.pointerId, sx: e.clientX, sy: e.clientY, constraint: null, torn: it.loose, moved: false };
+    drag = { it, id: e.pointerId, sx: e.clientX, sy: e.clientY, slop: e.pointerType === 'touch' ? 10 : 5,
+      constraint: null, torn: false, moved: false, ctl };
     el.classList.add('held');
-    if (it.loose) attach(e.clientX, e.clientY);
+    // a loose piece is grabbed at once; a loose control only once the pointer really moves
+    if (it.loose && !ctl) { drag.torn = true; attach(e.clientX, e.clientY); }
     else if (it.spring) { it.spring = null; }
   });
   function attach(x, y) {
@@ -223,7 +248,9 @@
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
     const d = Math.hypot(dx, dy);
-    if (d > 4) drag.moved = true;
+    if (!drag.moved && d <= drag.slop) return;     // still a click, not a drag
+    drag.moved = true;
+    if (!drag.torn && drag.it.loose) { drag.torn = true; attach(e.clientX, e.clientY); }
     if (!drag.torn) {
       if (d < TEAR) {
         // tension: the element strains against its pin
@@ -248,8 +275,7 @@
     it.el.classList.remove('held');
     if (drag.constraint) Composite.remove(engine.world, drag.constraint);
     if (!drag.torn) {
-      it.el.classList.add('settling');
-      it.el.style.transform = '';
+      if (!it.loose) { it.el.classList.add('settling'); it.el.style.transform = ''; }
     } else {
       const v = it.body.velocity, s = Math.hypot(v.x, v.y), max = 38;
       if (s > max) Body.setVelocity(it.body, { x: v.x / s * max, y: v.y / s * max });
@@ -263,7 +289,17 @@
   }
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
-  stage.addEventListener('click', e => { if (e.target.closest('a[href="#"]')) e.preventDefault(); });
+  // Placeholder actions: every control visibly does something on a click, tap, Enter or Space.
+  const toastEl = document.getElementById('toast'); let toastT = 0;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+  stage.addEventListener('click', e => {
+    const c = e.target.closest('a, button'); if (!c) return;
+    e.preventDefault();
+    toast(`${c.textContent.trim()}: placeholder action`);
+  });
 
   // ---------- Put back: damped springs home, staggered ----------
   function putBack() {
@@ -333,8 +369,10 @@
   };
   document.getElementById('reset').onclick = putBack;
   addEventListener('keydown', e => {
-    if (e.target.closest('select')) return;
-    if (e.key === 'r' || e.key === 'R' || e.key === 'Escape') putBack();
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, [contenteditable]')) return;
+    const onCtl = e.target.closest('a, button, summary');
+    // R belongs to the toy only when focus is not on a control; L is the keyboard way to unpin the focused control.
+    if (((e.key === 'r' || e.key === 'R') && !onCtl) || e.key === 'Escape') putBack();
     if ((e.key === 'l' || e.key === 'L') && document.activeElement && byEl.has(document.activeElement)) {
       loosen(byEl.get(document.activeElement), { x: (Math.random() - 0.5) * 6, y: -6 });
       live.textContent = 'Unpinned.';
@@ -355,23 +393,40 @@
   const tiltBtn = document.getElementById('tilt');
   if ('DeviceOrientationEvent' in window && matchMedia('(pointer: coarse)').matches) {
     tiltBtn.hidden = false;
+    let onTilt = null, noData = 0;
+    const tiltOff = msg => {
+      if (onTilt) removeEventListener('deviceorientation', onTilt);
+      onTilt = null; clearTimeout(noData);
+      engine.gravity.x = 0; engine.gravity.y = 1;
+      tiltBtn.setAttribute('aria-pressed', 'false');
+      if (msg) toast(msg);
+    };
     tiltBtn.onclick = async () => {
-      try { if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-        if (await DeviceOrientationEvent.requestPermission() !== 'granted') return; } } catch { return; }
-      tiltBtn.setAttribute('aria-pressed', 'true');
-      addEventListener('deviceorientation', ev => {
+      if (onTilt) return tiltOff('Tilt off');
+      // iOS asks for permission; inside an iframe the host must also allow accelerometer and gyroscope.
+      try {
+        if (typeof DeviceOrientationEvent.requestPermission === 'function' &&
+            await DeviceOrientationEvent.requestPermission() !== 'granted') return toast('Tilt: motion access was refused');
+      } catch { return toast('Tilt: motion access is not available here'); }
+      let got = false;
+      onTilt = ev => {
         if (ev.beta == null) return;
+        got = true;
         const ang = (screen.orientation && screen.orientation.angle) || 0;
         let gx = Math.sin((ev.gamma || 0) * Math.PI / 180), gy = Math.sin((ev.beta || 0) * Math.PI / 180);
         const r = -ang * Math.PI / 180;
         engine.gravity.x = gx * Math.cos(r) - gy * Math.sin(r);
         engine.gravity.y = gx * Math.sin(r) + gy * Math.cos(r);
-      });
+      };
+      addEventListener('deviceorientation', onTilt);
+      tiltBtn.setAttribute('aria-pressed', 'true');
+      toast('Tilt on: gravity follows the phone');
+      noData = setTimeout(() => { if (!got) tiltOff('Tilt: no motion data. The sensor is blocked or missing.'); }, 1500);
     };
   }
 
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(build, 150); });
-  window.__labItems = () => items; window.__labDropAll = () => document.getElementById('dropAll').click();
+  window.__labItems = () => items; window.__labToast = () => toastEl.textContent; window.__labDropAll = () => document.getElementById('dropAll').click();
   window.__labStress = n => { stressN.value = String(n); setStress(true); };
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { build(); requestAnimationFrame(frame); });
 })();

@@ -12,10 +12,22 @@
   main { position: fixed; inset: 0; z-index: 2; padding: clamp(16px, 5vw, 64px); display: flex; flex-direction: column; justify-content: center; }
   h1 { margin: 0; font-size: clamp(56px, 12.5vw, 200px); line-height: .92; letter-spacing: -.04em; font-weight: 900; max-width: 9ch; }
   p { margin: 28px 0 0; font-size: clamp(15px, 1.5vw, 19px); line-height: 1.45; max-width: 36ch; }
-  body.gl h1 { color: transparent; }
-  body.gl h1::selection { background: rgba(31,111,197,.3); }
-  body.gl main { pointer-events: none; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; touch-action: none; }
+  /* The wax headline is drawn by the canvas under the page; the real <h1> keeps its place with transparent ink.
+     The page stays live on top: copy is selectable and controls are real DOM. Only the headline is the toy,
+     so only it opts out of selection and touch panning. */
+  body.gl h1 { color: transparent; -webkit-user-select: none; user-select: none; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; pointer-events: none; }
+  .cta { align-self: flex-start; margin-top: 28px; background: var(--deep); color: var(--sand); border: 0; border-radius: 999px; padding: 14px 22px;
+    font-weight: 600; font-size: 15px; line-height: 1; font-family: inherit; cursor: pointer; box-shadow: 0 0 0 3px var(--sand);
+    transition: transform .15s cubic-bezier(.2,0,0,1), background-color .15s; }
+  .cta:hover { background: var(--azure); }
+  .cta:active { transform: scale(.96); }
+  .cta:focus-visible { outline: 3px solid var(--azure); outline-offset: 4px; }
+  .toast { position: fixed; left: 50%; top: 16px; z-index: 20; translate: -50% calc(-100% - 24px); background: var(--deep); color: var(--sand);
+    font-weight: 600; font-size: 14px; line-height: 1.3; font-family: inherit; padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 0 3px var(--sand);
+    transition: translate .3s cubic-bezier(.2,0,0,1); pointer-events: none; }
+  .toast.show { translate: -50% 0; }
+  @media (prefers-reduced-motion: reduce) { .toast, .cta { transition: none; } }
   .cap { position: fixed; left: 12px; bottom: 12px; z-index: 10; max-width: min(380px, calc(100vw - 24px));
     font: 12px/1.45 ui-monospace, Menlo, monospace; background: rgba(14,42,71,.88); color: var(--sand);
     padding: 8px 11px; border-radius: 8px; }
@@ -28,11 +40,23 @@
 <main>
   <h1 id="h">Headline goes here</h1>
   <p>Supporting copy goes here. It stays solid; only the headline is made of wax.</p>
+  <button class="cta" type="button">Call to action</button>
 </main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <canvas id="c" aria-hidden="true"></canvas>
 <div class="cap" role="note"><b>04 · Hot type</b><br>
   The headline is wax. Hover to warm it, hold or drag slowly to melt it: letters glow, swell and drip. Let go and it cools back into shape.<br>
-  <span class="hud" id="hud">starting…</span> · <a href="../">lab</a></div>
+  <span class="hud" id="hud">starting…</span></div>
+<script>
+// Placeholder actions, so every control visibly does something (also without WebGL).
+(() => {
+  const toast = document.getElementById('toast'); let t = 0;
+  document.querySelectorAll('main :is(a, button)').forEach(el => el.addEventListener('click', e => {
+    e.preventDefault(); toast.textContent = `${el.textContent.trim()}: placeholder action`; toast.classList.add('show');
+    clearTimeout(t); t = setTimeout(() => toast.classList.remove('show'), 1800);
+  }));
+})();
+</script>
 <script>
 (() => {
 'use strict';
@@ -180,11 +204,15 @@ function resize() {
 
 // ---------- input ----------
 const P = { x: -1, y: -1, px: -1, py: -1, down: false, on: false };
-function setP(e) { P.x = e.clientX / innerWidth; P.y = 1 - e.clientY / innerHeight; if (!P.on) { P.px = P.x; P.py = P.y; } P.on = true; }
-addEventListener('pointermove', setP, { passive: true });
-addEventListener('pointerdown', e => { setP(e); P.down = true; }, { passive: true });
+const fx = window.__labFx = { n: 0 }; // verification: counts effect triggers from the pointer
+function setP(e) { fx.n++; P.x = e.clientX / innerWidth; P.y = 1 - e.clientY / innerHeight; if (!P.on) { P.px = P.x; P.py = P.y; } P.on = true; }
+// Controls are islands: pointing at or pressing one never warms the wax.
+const onControl = e => e.target instanceof Element && !!e.target.closest('a, button, input, select, textarea, [role="button"], .cap');
+addEventListener('pointermove', e => { if (onControl(e)) { P.on = false; return; } setP(e); }, { passive: true });
+addEventListener('pointerdown', e => { if (onControl(e)) return; setP(e); P.down = true; }, { passive: true });
 addEventListener('pointerup', e => { P.down = false; if (e.pointerType !== 'mouse') P.on = false; });
 document.addEventListener('pointerleave', () => { P.on = false; });
+addEventListener('pointercancel', () => { P.down = false; P.on = false; });
 
 let raf = 0, last = performance.now(), frames = 0, acc = 0;
 function frame(now) {

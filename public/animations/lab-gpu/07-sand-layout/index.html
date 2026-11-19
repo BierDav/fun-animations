@@ -8,16 +8,32 @@
   :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sand); color: var(--deep); font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
-  #page { -webkit-user-select: none; user-select: none; position: fixed; inset: 0; padding: clamp(16px, 4vw, 56px); display: flex; flex-direction: column; gap: clamp(14px, 2.6vh, 28px); }
-  nav { display: flex; justify-content: space-between; font-weight: 600; font-size: 15px; }
-  nav .links { display: flex; gap: clamp(12px, 3vw, 30px); }
+  #page { -webkit-user-select: none; user-select: none; touch-action: none; position: fixed; inset: 0; z-index: 4; padding: clamp(16px, 4vw, 56px); display: flex; flex-direction: column; gap: clamp(14px, 2.6vh, 28px); }
+  nav { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 15px; }
+  nav .links { display: flex; gap: clamp(4px, 1.5vw, 16px); }
   h1 { margin: auto 0 0; font-size: clamp(48px, 10vw, 150px); line-height: .95; letter-spacing: -.035em; font-weight: 900; max-width: 10ch; }
   p { margin: 0; font-size: clamp(16px, 1.6vw, 20px); line-height: 1.45; max-width: 34ch; }
-  .cta { align-self: flex-start; background: var(--deep); color: var(--sand); border: 0; border-radius: 12px; padding: 14px 22px; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; }
+  .cta { align-self: flex-start; background: var(--deep); color: var(--sand); border: 0; border-radius: 12px; padding: 14px 22px; font-weight: 600; font-size: 15px; line-height: 1; font-family: inherit; cursor: pointer; }
   .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 92px; }
   .card { background: #fff; border-radius: 6px; padding: 14px 16px; min-height: 84px; font-weight: 600; font-size: 14px; }
   @media (max-width: 640px) { .cards { grid-template-columns: 1fr 1fr; margin-bottom: 150px; } .card:nth-child(3) { display: none; } }
+  /* The sand sits under the page: grains only ever fill empty cells, so they never overlap a wall, and every
+     control stays real, visible DOM on top. Controls are walls too (sand piles on them) and wear a sand ring. */
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 3; pointer-events: none; }
+  nav .links a { color: var(--deep); background: var(--sand); text-decoration: none; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 0 0 2px var(--sand); transition: background-color .15s, color .15s; }
+  nav .links a:hover { background: var(--deep); color: var(--sand); }
+  .cta { box-shadow: 0 0 0 3px var(--sand); transition: transform .15s cubic-bezier(.2,0,0,1), background-color .15s; }
+  .cta:hover { background: var(--azure); }
+  .cta:active { transform: scale(.96); }
+  :is(nav .links a, .cta):focus-visible { outline: 3px solid var(--azure); outline-offset: 4px; }
+  .tilt button:hover { background: var(--amber); }
+  .tilt :is(input, button):focus-visible { outline: 2px solid var(--sand); outline-offset: 3px; }
+  .toast { position: fixed; left: 50%; top: 16px; z-index: 20; translate: -50% calc(-100% - 24px); background: var(--deep); color: var(--sand);
+    font: 600 14px/1.3 ui-sans-serif, system-ui, sans-serif; padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 0 3px var(--sand);
+    transition: translate .3s cubic-bezier(.2,0,0,1); pointer-events: none; }
+  .toast.show { translate: -50% 0; }
+  @media (prefers-reduced-motion: reduce) { .toast, .cta, nav .links a { transition: none; } }
   .tilt { position: fixed; right: 12px; bottom: 12px; z-index: 10; display: flex; align-items: center; gap: 8px; font: 12px ui-monospace, Menlo, monospace; background: rgba(14,42,71,.88); color: var(--sand); padding: 8px 11px; border-radius: 8px; }
   .tilt input { width: 120px; accent-color: var(--coral); }
   .tilt button { font: inherit; color: var(--deep); background: var(--sand); border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer; }
@@ -29,17 +45,29 @@
 </head>
 <body>
 <main id="page">
-  <nav><span>Studio name</span><span class="links"><span>Work</span><span>About</span><span>Contact</span></span></nav>
+  <nav><span>Studio name</span><span class="links"><a href="#work">Work</a><a href="#about">About</a><a href="#contact">Contact</a></span></nav>
   <h1>Headline goes here</h1>
   <p>Supporting copy goes here. The layout is the terrain: every letter and box is a ledge.</p>
   <button class="cta" type="button" id="cta">Call to action</button>
   <section class="cards"><div class="card">Project one</div><div class="card">Project two</div><div class="card">Project three</div></section>
 </main>
 <canvas id="c" aria-hidden="true"></canvas>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <label class="tilt">gravity <input id="g" type="range" min="-180" max="180" step="1" value="0" aria-label="Gravity direction in degrees"><button type="button" id="motion" hidden>use tilt</button></label>
 <div class="cap" role="note"><b>07 · Sand layout</b><br>
   The page is a sandbox and its layout is the terrain. Hover to trickle sand, press and drag to pour; it piles up on letters and slides off the cards. Tilt gravity with the slider, ← → or by tilting your phone. The CTA shakes it all off.<br>
-  <span class="hud" id="hud">starting…</span> · <a href="../">lab</a></div>
+  <span class="hud" id="hud">starting…</span></div>
+<script>
+// Placeholder actions, so every control visibly does something (also without WebGL). The CTA's real job,
+// shaking off the sand, is wired up in the sandbox script below.
+(() => {
+  const toast = document.getElementById('toast');
+  document.querySelectorAll('#page :is(a, button)').forEach(el => el.addEventListener('click', e => {
+    e.preventDefault(); toast.textContent = el.id === 'cta' ? 'Call to action: placeholder action (and the sand is shaken off)' : `${el.textContent.trim()}: placeholder action`;
+    toast.classList.add('show'); clearTimeout(toast.hideT); toast.hideT = setTimeout(() => toast.classList.remove('show'), 1800);
+  }));
+})();
+</script>
 <script>
 (() => {
 'use strict';
@@ -141,7 +169,7 @@ function buildWalls() {
   const cv = document.createElement('canvas'); cv.width = GW; cv.height = GH;
   const c = cv.getContext('2d', { willReadFrequently: true }); c.scale(1 / CELL, 1 / CELL);
   const range = document.createRange();
-  for (const el of document.querySelectorAll('#page nav span span, #page nav > span:first-child, #page h1, #page p')) {
+  for (const el of document.querySelectorAll('#page nav > span:first-child, #page h1, #page p')) {
     const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), lh = parseFloat(cs.lineHeight) || fs * 1.2;
     c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; c.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; c.textBaseline = 'alphabetic';
     const m = c.measureText('Hg'), asc = m.fontBoundingBoxAscent ?? fs * .8, desc = m.fontBoundingBoxDescent ?? fs * .2;
@@ -155,7 +183,7 @@ function buildWalls() {
     }
     flush();
   }
-  for (const el of document.querySelectorAll('#page .cta, #page .card')) {
+  for (const el of document.querySelectorAll('#page .cta, #page .card, #page nav .links a')) {
     const r = el.getBoundingClientRect(); if (!r.width) continue;
     c.beginPath(); c.roundRect(r.left, r.top, r.width, r.height, parseFloat(getComputedStyle(el).borderRadius) || 0); c.fill();
   }
@@ -175,20 +203,31 @@ function resize() {
 
 // ---------- input ----------
 const P = { x: -1, y: -1, px: -1, py: -1, on: false, down: false, seen: 0 };
-function setP(e) { const x = e.clientX / CELL, y = (innerHeight - e.clientY) / CELL; if (!P.on) { P.px = x; P.py = y; } P.x = x; P.y = y; P.on = true; P.seen = performance.now(); }
-addEventListener('pointermove', setP, { passive: true });
-addEventListener('pointerdown', e => { if (e.target.closest('.tilt, .cap, button')) return; setP(e); P.down = true; }, { passive: true });
+const fx = window.__labFx = { n: 0 }; // verification: counts effect triggers from the pointer
+function setP(e) { fx.n++; const x = e.clientX / CELL, y = (innerHeight - e.clientY) / CELL; if (!P.on) { P.px = x; P.py = y; } P.x = x; P.y = y; P.on = true; P.seen = performance.now(); }
+// Controls are islands: pointing at or pressing one never trickles or pours.
+const onControl = e => e.target instanceof Element && !!e.target.closest('a, button, input, select, textarea, label, [role="button"], .tilt, .cap');
+addEventListener('pointermove', e => { if (onControl(e)) { P.on = false; return; } setP(e); }, { passive: true });
+addEventListener('pointerdown', e => { if (onControl(e)) return; setP(e); P.down = true; }, { passive: true });
 addEventListener('pointerup', e => { P.down = false; if (e.pointerType !== 'mouse') P.on = false; });
+addEventListener('pointercancel', () => { P.down = false; P.on = false; });
 document.addEventListener('pointerleave', () => { P.on = false; P.down = false; });
 const slider = document.getElementById('g');
 let gravDeg = 0, clearUntil = 0;
 slider.addEventListener('input', () => { gravDeg = +slider.value; });
-addEventListener('keydown', e => { if (e.target === slider) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { gravDeg = Math.max(-180, Math.min(180, gravDeg + (e.key === 'ArrowLeft' ? 15 : -15))); slider.value = gravDeg; } });
+// Arrow keys tilt only when nothing else has focus (a focused control or the slider keeps its own keys).
+addEventListener('keydown', e => { const a = document.activeElement; if ((a && a !== document.body) || e.altKey || e.metaKey || e.ctrlKey) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { gravDeg = Math.max(-180, Math.min(180, gravDeg + (e.key === 'ArrowLeft' ? 15 : -15))); slider.value = gravDeg; } });
 document.getElementById('cta').addEventListener('click', () => { clearUntil = performance.now() + 900; });
 function onTilt(e) { if (e.gamma == null) return; gravDeg = Math.max(-180, Math.min(180, -e.gamma * 2)); slider.value = gravDeg; }
 const motionBtn = document.getElementById('motion');
 if (typeof DeviceOrientationEvent !== 'undefined' && coarse) {
-  if (typeof DeviceOrientationEvent.requestPermission === 'function') { motionBtn.hidden = false; motionBtn.onclick = async () => { if (await DeviceOrientationEvent.requestPermission() === 'granted') { addEventListener('deviceorientation', onTilt); motionBtn.hidden = true; } }; }
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') { motionBtn.hidden = false; motionBtn.onclick = async () => {
+    const toast = document.getElementById('toast'), say = m => { toast.textContent = m; toast.classList.add('show'); clearTimeout(toast.hideT); toast.hideT = setTimeout(() => toast.classList.remove('show'), 1800); };
+    say('Asking for tilt permission…');
+    let ok = false; try { ok = await DeviceOrientationEvent.requestPermission() === 'granted'; } catch {}
+    if (ok) { addEventListener('deviceorientation', onTilt); motionBtn.hidden = true; say('Tilt your phone to move the sand'); }
+    else say('Tilt not allowed: use the slider or ← →');
+  }; }
   else addEventListener('deviceorientation', onTilt);
 }
 

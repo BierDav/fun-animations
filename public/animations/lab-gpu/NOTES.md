@@ -12,6 +12,53 @@ All of them:
 - have a reduced-motion behaviour, named in each page's live readout;
 - fall back to plain HTML when WebGL2 (or, for 02, both WebGPU and WebGL2) is missing.
 
+## Interaction rules ("controls are islands")
+
+The first versions broke the page they decorated: controls were rasterised into the canvas or
+made transparent, every press fired the effect, and placeholder controls did nothing. All pages now
+follow these rules:
+
+1. Every interactive control (link, button, input, toolbar) is real, visible DOM above any effect
+   layer, with live hover, `:focus-visible` and `:active` states. Controls are never rasterised or
+   made transparent. Content (headings, copy, cards) may still be rasterised; that is the twist.
+2. Pointing at or pressing a control never triggers the effect. Each page has an `onControl(e)`
+   guard (`e.target.closest('a, button, input, …, .cap')`) on its pointer handlers. Where the
+   control is the toy (03), a plain click still performs the action and the effect decorates it.
+3. Every placeholder control visibly does something: links have an `href`, and a click shows a
+   toast ("Work: placeholder action") or scrolls in-page. Controls have `cursor: pointer` and
+   wear a sand ring, so they read on whatever the effect puts behind them.
+4. Effects don't block scrolling, text selection outside the toy, or the keyboard. Arrow keys
+   drive the toy only while focus is on the toy or the body, never on a control or form field.
+   `touch-action: none` sits only on the element that needs it.
+5. The pages have no back links; the viewer app hosts them in an iframe and provides navigation.
+6. Reduced-motion and no-WebGL fallbacks are unchanged, and toasts and pagers work without WebGL.
+
+`window.__labFx.n` counts pointer-driven effect triggers (02–07), so a test can prove that a
+click on a control fired nothing.
+
+What changed per page:
+- **01** (reference pattern): only the caption's back link was removed.
+- **02:** added a real section pager (01–04, in-page scroll). Pointer over or on a control no
+  longer scatters the flock.
+- **03:** each button shows a toast. Its liquid body now tracks the live rect every frame
+  (press scale) and tints azure on hover, focus and press (also under reduced motion).
+  Keyboard clicks splash from the button. Fixed an invalid `font` shorthand. Context loss falls
+  back to CSS buttons.
+- **04:** the page is no longer `pointer-events: none`, so copy is selectable. Only the `<h1>`
+  opts out of selection and touch panning. Added a real CTA with a toast. Controls don't warm the
+  wax.
+- **05:** added a real section pager (01–05). The camera parallax ignores the pointer on
+  controls.
+- **06:** each canvas page has real DOM controls (Work/About/Contact and a CTA) placed exactly
+  over the canvas drawing. The drawing is only seen while a wipe runs; the DOM controls are
+  hidden during a wipe and focus is restored after it. The CTA turns the page through the
+  current effect. The mode buttons got hover and press states. Wheel on controls and arrow keys
+  with a control focused no longer scrub. The canvas is focusable.
+- **07:** the nav placeholders are real links (toast). The sand layer moved under the page
+  (grains never overlap walls), so controls sit on top. Hovering or pressing a control doesn't
+  trickle or pour. Arrows tilt only with the body focused, and the slider keeps its own keys.
+  The CTA still shakes off the sand.
+
 ## How the numbers were measured
 
 - **Machine.** This Mac: Apple M5 Pro, built-in display 3456×2234.
@@ -326,7 +373,7 @@ the pill:
 
 **Port: easy (about 1 day).**
 - No dependencies, about 12 KB. The wall mask comes from the same DOM-rect walk as 01 and 04.
-- Text selection is disabled on the page so dragging pours instead of selecting. A real page
+- Text selection is disabled on the page (controls excepted) so dragging pours instead of selecting. A real page
   would limit pouring to the hero.
 
 **Fun: 5/5.**
@@ -423,6 +470,26 @@ above come from the separate uncapped stress run at native resolution described 
 - `?webgl` renders the WebGL2 path, with a screenshot.
 - With `navigator.gpu` and `getContext` stubbed out, it shows the plain headings.
 
+**Interaction check** (`/tmp/labgpu-verify/interact.mjs`, outside the repo). It runs in desktop,
+reduced-motion, mobile (touch) and no-WebGL modes. For every visible control (all four pages'
+controls in 06) it checks four things:
+- `elementFromPoint` at the control's centre hits the control;
+- hovering changes the control's pixels;
+- a real click or tap gives a visible response: a toast, a scroll with `aria-current`, `aria-pressed`
+  or a page change;
+- `__labFx` did not move, which means the effect did not fire. 01 counts its splat uniform uploads
+  instead.
+
+It also checks that a drag on content still fires the effect and that Tab shows a focus ring on
+every stop. Arrow keys must not reach the toy while a control has focus, but must while the body
+has it (06, 07). 04's copy must be selectable, 02 and 05 must scroll, and the console must stay
+clean. All of this passes. The known exceptions are expected:
+- 05's parallax is mouse-only, so a touch tap moves nothing.
+- 06's no-WebGL fallback has no controls.
+- 01's idle current starts 2.5 s after the last input, so a slow test step counts it.
+- 01's controls do nothing without WebGL, because its toast is wired after the WebGL check.
+- 01's empty toast shows a sliver at the top edge. 03, 04, 06 and 07 hide it fully.
+
 **Bugs found by these runs and fixed:**
 - 01's blank day layer: `getComputedStyle` is live, so styles were read after the ink turned
   transparent.
@@ -438,7 +505,8 @@ above come from the separate uncapped stress run at native resolution described 
 - **Type in WebGL** (02, 05) is softer than DOM text and duplicates the content.
 - **02 readability.** Additive grains make text "sandy". The visual tuning would need a pass with
   real copy.
-- **Selection.** 07 disables text selection on its page, and 01 and 04 make the hero ink
-  transparent: selection still works, but the highlight shows over the canvas copy.
+- **Selection.** 07 disables text selection on its page. 01 makes its content ink transparent:
+  selection still works, but the highlight shows over the canvas copy. 04's copy is selectable,
+  and only its wax headline is not.
 - **06** uses placeholder pages drawn in Canvas2D, not real routes.
 - **Placeholder font.** The pages use the system UI font (no brand font is decided yet).

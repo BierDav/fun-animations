@@ -10,9 +10,14 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sand); color: var(--deep); font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
   canvas:active { cursor: grabbing; }
+  canvas:focus-visible { outline: 3px solid var(--azure); outline-offset: -3px; }
   .modes { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; gap: 6px; padding: 5px; border-radius: 999px; background: rgba(14,42,71,.88); }
   .modes button { appearance: none; border: 0; border-radius: 999px; padding: 8px 13px; font: 600 12px/1 ui-monospace, Menlo, monospace; color: var(--sand); background: transparent; cursor: pointer; }
+  .modes button { transition: background-color .15s, transform .15s cubic-bezier(.2,0,0,1); }
+  .modes button:hover { background: rgba(251,245,234,.18); }
   .modes button[aria-pressed="true"] { background: var(--coral); color: var(--deep); }
+  .modes button[aria-pressed="true"]:hover { background: var(--amber); }
+  .modes button:active { transform: scale(.94); }
   .modes button:focus-visible { outline: 2px solid var(--sand); outline-offset: 2px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #fallback { display: none; position: fixed; inset: 0; padding: 48px; }
@@ -20,18 +25,39 @@
   .cap { position: fixed; left: 12px; bottom: 12px; z-index: 10; max-width: min(380px, calc(100vw - 24px));
     font: 12px/1.45 ui-monospace, Menlo, monospace; background: rgba(14,42,71,.88); color: var(--sand); padding: 8px 11px; border-radius: 8px; }
   .cap b { color: var(--coral); } .cap a { color: var(--sand); } .cap .hud { opacity: .65; }
+  /* Each canvas page gets real DOM controls laid exactly over its drawing (the drawing is only what the wipe moves).
+     Only the current page's controls are shown, and none while a wipe is in progress. */
+  .pg { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; }
+  .pg.on { visibility: visible; }
+  body.wiping .pg.on { visibility: hidden; }
+  body.nogl .pg { display: none; }
+  .pg nav { position: absolute; display: flex; gap: 4px; }
+  .pg a, .pg button { pointer-events: auto; cursor: pointer; font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 600; line-height: 1;
+    border: 0; border-radius: 999px; transition: background-color .15s, color .15s, transform .15s cubic-bezier(.2,0,0,1); }
+  .pg a { display: block; padding: 8px 12px; font-size: 15px; text-decoration: none; color: var(--ink); background: var(--bg); }
+  .pg a:hover { background: var(--ink); color: var(--bg); }
+  .pg button { position: absolute; padding: 14px 22px; font-size: 15px; color: var(--bg); background: var(--ink); }
+  .pg button:hover { background: var(--acc); color: #0E2A47; }
+  :is(.pg a, .pg button):active { transform: scale(.96); }
+  :is(.pg a, .pg button):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .toast { position: fixed; left: 50%; bottom: 16px; z-index: 20; translate: -50% calc(100% + 24px); background: var(--deep); color: var(--sand);
+    font: 600 14px/1.3 ui-sans-serif, system-ui, sans-serif; padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 0 3px var(--sand);
+    transition: translate .3s cubic-bezier(.2,0,0,1); pointer-events: none; }
+  .toast.show { translate: -50% 0; }
+  @media (prefers-reduced-motion: reduce) { .toast, .pg a, .pg button, .modes button { transition: none; } }
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Drag sideways to change page" role="img"></canvas>
+<canvas id="c" tabindex="0" role="group" aria-roledescription="page transition" aria-label="Drag sideways, scroll, or press the left and right arrow keys to change page"></canvas>
 <div class="modes" role="group" aria-label="Transition">
   <button type="button" data-m="0" aria-pressed="true">sort</button><button type="button" data-m="1" aria-pressed="false">halftone</button><button type="button" data-m="2" aria-pressed="false">ripple</button><button type="button" data-m="3" aria-pressed="false">slices</button>
 </div>
 <div class="sr" aria-live="polite" id="live">Page one</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="fallback"><h1>Headline goes here</h1><p>WebGL2 is unavailable, so pages change without a transition.</p></div>
 <div class="cap" role="note"><b>06 · Scrub wipes</b><br>
   A page transition you hold in your hand. Drag sideways (or scroll, or use ← →) to pull the next page through the effect; let go early and it snaps back.<br>
-  <span class="hud" id="hud">starting…</span> · <a href="../">lab</a></div>
+  <span class="hud" id="hud">starting…</span></div>
 <script>
 (() => {
 'use strict';
@@ -124,16 +150,31 @@ const PAGES = [
   { bg: '#FF6B5A', ink: '#0E2A47', acc: '#FBF5EA', title: 'A gallery goes here', kind: 'grid' },
   { bg: '#1F6FC5', ink: '#FBF5EA', acc: '#F2A023', title: 'Say hello', kind: 'contact' },
 ];
+const CTA = ['See page two', 'See the gallery', 'Say hello', 'Back to the start'];
+// Real controls per page: a nav and a CTA. Their rects drive where the canvas draws its lookalike for the wipe.
+const toast = document.getElementById('toast'); let toastT = 0;
+function say(msg) { toast.textContent = msg; toast.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('show'), 1800); }
+const ctl = PAGES.map((pg, i) => {
+  const el = document.createElement('div'); el.className = 'pg'; el.dataset.i = i;
+  el.style.cssText = `--bg:${pg.bg};--ink:${pg.ink};--acc:${pg.acc}`;
+  el.innerHTML = `<nav aria-label="Page ${i + 1} navigation"><a href="#work" data-k="0">Work</a><a href="#about" data-k="1">About</a><a href="#contact" data-k="2">Contact</a></nav><button type="button" data-k="3">${CTA[i]}</button>`;
+  el.querySelectorAll('a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); say(`${a.textContent}: placeholder action`); }));
+  el.querySelector('button').addEventListener('click', e => { // the CTA turns the page, through the current effect, from the button
+    const r = e.currentTarget.getBoundingClientRect(); dir = 1; held = false; origin = [(r.left + r.width / 2) * dpr, (innerHeight - r.top - r.height / 2) * dpr]; anim = 1;
+  });
+  document.body.appendChild(el); return { el, nav: el.querySelector('nav'), links: [...el.querySelectorAll('a')], cta: el.querySelector('button') };
+});
 const texs = PAGES.map(() => gl.createTexture());
 let W = 0, H = 0, dpr = 1;
 function drawPage(i) {
   const pg = PAGES[i], cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d'); c.scale(dpr, dpr);
-  const w = W / dpr, h = H / dpr, pad = Math.max(20, w * .05), small = w < 640;
+  const w = W / dpr, h = H / dpr, pad = Math.max(20, w * .05), small = w < 640, rowY = w < 960 ? 70 : 24; // below the mode pill when narrow
   c.fillStyle = pg.bg; c.fillRect(0, 0, w, h);
   c.fillStyle = pg.ink; c.font = '700 15px ui-sans-serif, system-ui, sans-serif'; c.textBaseline = 'top';
-  c.fillText('Studio name', pad, small ? 70 : 24);
-  c.font = '600 12px ui-monospace, Menlo, monospace'; c.textAlign = 'right'; c.fillText(`${i + 1} / ${PAGES.length}`, w - pad, small ? 72 : 26); c.textAlign = 'left';
+  c.fillText('Studio name', pad, rowY);
+  const k = ctl[i]; k.nav.style.right = `${pad - 12}px`; k.nav.style.top = `${rowY + 8 - 15.5}px`;
+  c.font = '600 12px ui-monospace, Menlo, monospace'; c.textAlign = 'right'; c.fillText(`${i + 1} / ${PAGES.length}`, w - pad, rowY + 34); c.textAlign = 'left';
   const fs = Math.min(w * (small ? .13 : .085), h * .13);
   c.font = `800 ${fs}px ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`;
   c.letterSpacing = `${-fs * .03}px`;
@@ -144,7 +185,15 @@ function drawPage(i) {
   lines.forEach((l, k) => c.fillText(l, pad, ty + k * fs * .95)); c.letterSpacing = '0px';
   c.font = '400 17px ui-sans-serif, system-ui, sans-serif'; c.globalAlpha = .8;
   c.fillText('Supporting copy goes here, one or two lines.', pad, ty + lines.length * fs * .95 + 16); c.globalAlpha = 1;
-  const top = ty + lines.length * fs * .95 + 70, bh = h - top - pad;
+  const ctaY = ty + lines.length * fs * .95 + 56; k.cta.style.left = `${pad}px`; k.cta.style.top = `${ctaY}px`;
+  // the canvas copy of the controls, at the real controls' rects: only seen while they are hidden during a wipe
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 15px ui-sans-serif, system-ui, sans-serif';
+  for (const a of k.links) { const r = a.getBoundingClientRect(); c.fillStyle = pg.ink; c.fillText(a.textContent, r.left + r.width / 2, r.top + r.height / 2 + .5); }
+  const cr = k.cta.getBoundingClientRect();
+  c.fillStyle = pg.ink; c.beginPath(); c.roundRect(cr.left, cr.top, cr.width, cr.height, cr.height / 2); c.fill();
+  c.fillStyle = pg.bg; c.fillText(k.cta.textContent, cr.left + cr.width / 2, cr.top + cr.height / 2 + .5);
+  c.textAlign = 'left'; c.textBaseline = 'top';
+  const top = ctaY + cr.height + 32, bh = h - top - pad;
   if (pg.kind === 'cards') { const n = small ? 2 : 3, g = 12, cw = (w - pad * 2 - g * (n - 1)) / n;
     for (let k = 0; k < n; k++) { c.fillStyle = '#ffffff'; c.beginPath(); c.roundRect(pad + k * (cw + g), top, cw, Math.min(bh, 220), 16); c.fill();
       c.fillStyle = pg.acc; c.beginPath(); c.arc(pad + k * (cw + g) + 30, top + 34, 12, 0, 7); c.fill(); c.fillStyle = pg.ink; c.font = '600 15px ui-sans-serif, system-ui, sans-serif'; c.fillText(`Project ${['one', 'two', 'three'][k]}`, pad + k * (cw + g) + 20, top + 64); } }
@@ -158,6 +207,7 @@ function drawPage(i) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
 function resize() {
+  showControls();
   dpr = Math.min(devicePixelRatio || 1, coarse ? 2 : 2);
   W = Math.round(innerWidth * dpr); H = Math.round(innerHeight * dpr);
   canvas.width = W; canvas.height = H; gl.viewport(0, 0, W, H);
@@ -167,8 +217,9 @@ function resize() {
 // ---------- the gesture ----------
 let cur = 0, mode = 0, p = 0, dir = 1, held = false, anim = null, startX = 0, origin = [0, 0], wheelT = 0, raf = 0;
 const next = () => (cur + (dir > 0 ? 1 : PAGES.length - 1)) % PAGES.length;
-function grab(x, y) { held = true; anim = null; origin = [x * dpr, (innerHeight - y) * dpr]; }
-canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); startX = e.clientX; grab(e.clientX, e.clientY); });
+const fx = window.__labFx = { n: 0 }; // verification: counts effect triggers from the pointer
+function grab(x, y) { fx.n++; held = true; anim = null; origin = [x * dpr, (innerHeight - y) * dpr]; }
+canvas.addEventListener('pointerdown', e => { if (e.button !== 0) return; canvas.setPointerCapture(e.pointerId); startX = e.clientX; grab(e.clientX, e.clientY); });
 canvas.addEventListener('pointermove', e => {
   if (!held || !canvas.hasPointerCapture(e.pointerId)) return;
   const raw = (startX - e.clientX) / (innerWidth * .6);
@@ -177,17 +228,33 @@ canvas.addEventListener('pointermove', e => {
 });
 const release = () => { if (!held) return; held = false; anim = p > .35 ? 1 : 0; };
 canvas.addEventListener('pointerup', release); canvas.addEventListener('pointercancel', release);
+// Controls are islands: wheel over a control, or arrow keys while a control has focus, never scrub.
+const onControl = e => e.target instanceof Element && !!e.target.closest('a, button, input, select, textarea, [role="button"], .modes, .pg, .cap');
+const toyHasKeys = () => { const a = document.activeElement; return !a || a === document.body || a === canvas; };
 addEventListener('wheel', e => {
+  if (onControl(e)) return;
+  fx.n++;
   if (anim !== null && anim !== 0) return;
   if (!held) { held = true; dir = (e.deltaY || e.deltaX) > 0 ? 1 : -1; origin = [W / 2, H / 2]; }
   p = Math.min(1, Math.max(0, p + (e.deltaY + e.deltaX) * dir / 900));
   clearTimeout(wheelT); wheelT = setTimeout(release, 160);
 }, { passive: true });
-addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { if (p === 0) dir = e.key === 'ArrowRight' ? 1 : -1; origin = [W / 2, H / 2]; anim = 1; } });
+addEventListener('keydown', e => { if (!toyHasKeys() || e.altKey || e.metaKey || e.ctrlKey) return; if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { if (p === 0) dir = e.key === 'ArrowRight' ? 1 : -1; origin = [W / 2, H / 2]; anim = 1; } });
 document.querySelectorAll('.modes button').forEach(b => b.addEventListener('click', () => {
   mode = +b.dataset.m; document.querySelectorAll('.modes button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
 }));
 
+// Show the current page's controls when no wipe is running; keep keyboard focus on the same control across a page turn.
+let wiping = false, refocus = -1;
+function showControls() {
+  ctl.forEach((k, i) => k.el.classList.toggle('on', i === cur));
+}
+function setWiping(on) {
+  if (on === wiping) return; wiping = on;
+  if (on) { const a = document.activeElement; refocus = a && a.closest && a.closest('.pg') ? +a.dataset.k : -1; }
+  document.body.classList.toggle('wiping', on);
+  if (!on) { showControls(); if (refocus >= 0) { const k = ctl[cur]; (refocus === 3 ? k.cta : k.links[refocus]).focus(); refocus = -1; } }
+}
 let last = performance.now(), frames = 0, acc = 0;
 function frame(now) {
   raf = requestAnimationFrame(frame);
@@ -196,6 +263,7 @@ function frame(now) {
     p += (anim - p) * (1 - Math.exp(-dt * (reduce ? 14 : 7)));
     if (Math.abs(anim - p) < .002) { if (anim === 1) { cur = next(); live.textContent = PAGES[cur].title; } p = 0; anim = null; }
   }
+  setWiping(p > .001 || anim !== null);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texs[cur]);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texs[next()]);
   gl.uniform1f(U('p'), p); gl.uniform1f(U('mode'), reduce ? 4 : mode); gl.uniform1f(U('t'), now / 1000); gl.uniform1f(U('dir'), dir);
