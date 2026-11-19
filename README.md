@@ -17,6 +17,10 @@ bun run preview    # serve dist/
 bun run typecheck
 ```
 
+Live at https://bierdav.github.io/fun-animations/. Every push to `main` deploys
+there through `.github/workflows/pages.yml`, which builds with
+`BASE_PATH=/fun-animations/`.
+
 Some prototypes load three.js, matter.js, GSAP or fonts from CDNs, so they need
 a network connection.
 
