@@ -62,9 +62,9 @@ desktop, 4 px on touch), rendered through a `Uint32Array` view of an `ImageData`
 of 8 grid directions (iteration order flips to match). The key optimisation is **sleeping regions**:
 each pass records the bounding box of moved grains and the next pass scans only that box (+2 cells), so
 a settled dune costs ~0 ms. Thrown grains leave the grid and become particles (second canvas) until they
-land or leave the screen. The real content (headline, buttons) is plain DOM underneath; clicks on a
-buried button are swallowed until it is dug out, and keyboard focus blows the sand off the focused
-control.
+land or leave the screen. The real content (headline, buttons) is plain DOM underneath; a click on a
+buried button digs it out (a crater with 45° walls, so it stays open) and the next click runs it;
+keyboard focus digs out the focused control the same way.
 
 **Support.** Everything current (canvas 2D + typed arrays). Tilt needs a phone (iOS permission).
 Reduced motion: the dune is laid down instantly instead of pouring; Wave clears it at once.
@@ -296,3 +296,51 @@ All runs use `_verify/verify.mjs` (Chromium) plus two throwaway smoke scripts (F
   (NaN on unpin); sleeping bodies never woke; a duplicate `id` made the goo blobs render inside the SVG
   filter; words split across the buoy hole at 375 px; the loose-type caption covered the page on phones;
   drags selected text.
+
+---
+
+## Interaction rules
+
+The pages will run inside the viewer app's iframe (`allow="microphone; accelerometer; gyroscope"`), which
+provides navigation, so the "Back to the lab" links are gone. Every page follows "controls are islands":
+
+1. Every control is real, visible DOM with live hover, `:focus-visible` and `:active` states and `cursor: pointer`.
+2. Pointing at or pressing a control never triggers the effect. Where the control is itself the toy, a click or
+   tap (under 5 px of movement, 10 px on touch) runs the control's action; only a real drag is the toy, and the
+   click that follows a drag is swallowed.
+3. Placeholder controls visibly do something: a toast ("Primary action: placeholder action"), a hint, or the panel.
+4. Effects don't block scrolling, text selection outside the toy or the keyboard. Arrow, letter and number
+   shortcuts work only when focus is not on a control or form field, and never with Ctrl/Cmd/Alt.
+   `touch-action: none` sits only on the element that needs it.
+5. Microphone and tilt fail with a toast (refused, blocked by the iframe, unsupported, no sensor data after
+   1.5 s) and the button resets, so it can be tried again.
+
+What changed per page:
+
+- **Loose type:** links and buttons show a toast on a click and tear off only on a drag (a loose control also
+  needs a drag before it moves). The pointerdown no longer cancels the native press. R ignores focused controls.
+  Tilt toggles on and off and reports refusal or missing data.
+- **Sand dig:** pressing a control never shoves sand. A click on a buried button digs a stable crater and shows
+  a hint, and the next click runs it. A drag that starts on a button digs after 5 px. Arrow keys skip controls.
+  `touch-action: none` moved from `body` to the hero. Tilt reports failures.
+- **Tide reflow:** a tap or Enter on the buoy shows a ripple and a hint toast without moving the buoy.
+  Dragging starts after 5 px. The caption buttons got hover and press states.
+- **Strung page:** pointing at or pressing a control (hit-tested at the pointer, since touches stay captured)
+  never catches a string. Focus plucks only for keyboard focus, and the number keys skip controls. Nav links
+  and buttons show a toast. `touch-action: none` moved from `body` to `.page`. The sound button confirms with a toast.
+- **Elastic type:** the pointer over the caption or a control no longer stretches the letters. The microphone
+  names the failure (refused or blocked, not found, busy, unsupported, no HTTPS) and closes the stream and
+  AudioContext it opened. Tilt reports failures.
+- **Droplet nav:** a tap drips the link out and opens its panel. The drop follows the pointer only after 5 px
+  (10 px on touch). Right-click is ignored. The links and the panel Close buttons got press and hover states.
+- **Sun clock:** only the caption link was removed. In an iframe, the wheel scrolls the iframe's own document
+  and drives the day, and the host page stays put (verified).
+- **Brand pages (generative-sea, motion-story):** checked, no change needed. Nav links, the CTA, Night, Skip a
+  stone and Copy address all receive the click at their centre and respond.
+
+Verified with Playwright 1.64.1 and headless Chromium 1248 (desktop 1280 × 800, a touch run at 375 × 760, and
+reduced motion), against a local static server. For every control: `elementFromPoint` at its centre hits it,
+and a real mouse click or tap gives the visible response without triggering the effect. Drags still trigger
+the toy, and the console shows no errors. The iframe cases ran on a same-origin host page with and without the
+`allow` list. Headless Chromium has no media stack, so the refused and granted microphone paths and the tilt
+"granted" paths were checked with stubbed `getUserMedia` and `requestPermission`.

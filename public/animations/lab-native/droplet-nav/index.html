@@ -24,10 +24,11 @@
 
   nav { position: fixed; z-index: 2; left: 50%; top: 22px; translate: -50% 0; display: flex; gap: 4px; padding: 8px; }
   nav a { position: relative; display: block; color: var(--sand); text-decoration: none; font-weight: 650; font-size: 15px;
-    padding: 12px 18px; border-radius: 999px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
-    will-change: transform; }
+    padding: 12px 18px; border-radius: 999px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
+    -webkit-user-drag: none; will-change: transform; transition: color .15s, scale .15s; }
   nav a.held { cursor: grabbing; }
   nav a:hover:not(.held) { color: var(--amber); }
+  nav a:active:not(.held), nav a.held.pressing { scale: .94; }
 
   .hero { position: fixed; inset: auto 0 0 0; padding: 0 clamp(16px, 5vw, 64px) clamp(120px, 18vh, 200px); pointer-events: none; }
   .hero h1 { margin: 0; font-family: "Bricolage Grotesque", sans-serif; font-weight: 750; font-variation-settings: "wdth" 80, "opsz" 96;
@@ -42,7 +43,11 @@
     inset: auto; margin: 10px; }
   .panel h2 { margin: 0 0 8px; font-family: "Bricolage Grotesque", sans-serif; font-variation-settings: "wdth" 85; font-size: 30px; line-height: 1; }
   .panel p { margin: 0 0 14px; line-height: 1.5; font-size: 15px; }
-  .panel button { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--deep); color: var(--sand); cursor: pointer; }
+  .panel button { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--deep); color: var(--sand); cursor: pointer;
+    transition: background-color .15s; }
+  .panel button:hover { background: var(--azure); }
+  .panel button:active { scale: .96; }
+  @media (prefers-reduced-motion: reduce) { nav a, .panel button { transition: none; } }
   .panel button:focus-visible { outline-color: var(--azure); }
   ::view-transition-group(panel) { animation-duration: .45s; animation-timing-function: cubic-bezier(.2,0,0,1); }
 
@@ -66,10 +71,10 @@
 </svg>
 <div class="goo" id="liquid" aria-hidden="true"><div class="pill" id="pill"></div><div class="curs" id="curs"></div></div>
 <nav id="nav" aria-label="Placeholder">
-  <a href="#work" data-panel="p-work">Work</a>
-  <a href="#studio" data-panel="p-studio">Studio</a>
-  <a href="#notes" data-panel="p-notes">Notes</a>
-  <a href="#hello" data-panel="p-hello">Say hello</a>
+  <a href="#work" data-panel="p-work" draggable="false">Work</a>
+  <a href="#studio" data-panel="p-studio" draggable="false">Studio</a>
+  <a href="#notes" data-panel="p-notes" draggable="false">Notes</a>
+  <a href="#hello" data-panel="p-hello" draggable="false">Say hello</a>
 </nav>
 <div class="hero"><h1>Headline goes here</h1><p>The menu at the top is a drop of water. Pull a link out of it and let go somewhere.</p></div>
 <div class="drop-anchor" id="anchor"></div>
@@ -82,7 +87,7 @@
   <summary>Droplet nav: the menu is liquid</summary>
   <p>Drag a link out of the pill: it stretches, snaps off as a droplet, and where you drop it, it bursts into a panel. Drop a second one while a panel is open and the panel flows over. Tap or Enter on a link drips it out for you. Esc or a click outside sends the drop home.</p>
   <p class="support" id="support"></p>
-  <p class="support"><a href="../">Back to the lab</a> <span class="meter" id="meter"></span></p>
+  <p class="support"><span class="meter" id="meter"></span></p>
 </details>
 
 <script>
@@ -133,19 +138,23 @@
   links.forEach((a, i) => {
     const d = drops[i];
     a.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || held) return;
       e.preventDefault(); a.setPointerCapture(e.pointerId);
-      held = { d, id: e.pointerId, ox: e.clientX - d.x, oy: e.clientY - d.y, sx: e.clientX, sy: e.clientY, moved: false };
+      held = { d, id: e.pointerId, ox: e.clientX - d.x, oy: e.clientY - d.y, sx: e.clientX, sy: e.clientY, moved: false,
+        slop: e.pointerType === 'touch' ? 10 : 5 };
       if (d.state === 'open') { d.panel.hidePopover(); }
-      d.state = 'held'; a.classList.add('held');
+      d.state = 'held'; a.classList.add('held', 'pressing');
     });
     a.addEventListener('pointermove', e => {
       if (!held || held.d !== d) return;
-      if (Math.hypot(e.clientX - held.sx, e.clientY - held.sy) > 5) held.moved = true;
+      // a tap is a tap: the drop only follows the pointer once it is a real drag
+      if (!held.moved && Math.hypot(e.clientX - held.sx, e.clientY - held.sy) <= held.slop) return;
+      held.moved = true; a.classList.remove('pressing');
       d.tx = e.clientX - held.ox; d.ty = e.clientY - held.oy;
     });
     const end = e => {
       if (!held || held.d !== d) return;
-      a.classList.remove('held');
+      a.classList.remove('held', 'pressing');
       const moved = held.moved; held = null;
       const far = Math.hypot(d.x - d.home.x, d.y - d.home.y) > 95;
       if (!moved) { drip(d); return; }

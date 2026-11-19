@@ -35,7 +35,15 @@
   .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .tools button { font: inherit; font-size: 12px; background: rgba(251,245,234,.12); color: var(--sand);
     border: 1px solid rgba(251,245,234,.25); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .tools button:hover { background: rgba(251,245,234,.24); }
+  .tools button:active { scale: .96; }
   .tools button[aria-pressed="true"] { background: var(--coral); color: var(--deep); border-color: var(--coral); }
+  .toast { position: fixed; left: 50%; top: 16px; z-index: 100; translate: -50% -180%; max-width: calc(100vw - 32px);
+    background: var(--deep); color: var(--sand); font-weight: 600; font-size: 14px; line-height: 1.3; text-align: center;
+    padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 0 2px var(--sand), 0 10px 30px rgba(14,42,71,.25);
+    transition: translate .3s cubic-bezier(.2,0,0,1); pointer-events: none; }
+  .toast.show { translate: -50% 0; }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
   .lvl { width: 54px; height: 6px; border-radius: 3px; background: rgba(251,245,234,.2); overflow: hidden; }
   .lvl i { display: block; height: 100%; width: 0; background: var(--amber); }
   .meter { font-variant-numeric: tabular-nums; opacity: .75; font-size: 12px; margin-left: auto; }
@@ -59,6 +67,7 @@
   <p class="type" aria-hidden="true"><span class="line">Footer goes</span><span class="line">here, softly.</span></p>
 </section>
 
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
 <details class="cap" id="cap">
   <summary>Elastic type: letters made of rubber</summary>
   <p>Roboto Flex's width, weight and grade axes follow your cursor's speed and distance, and scroll speed. Optional: let your voice inflate the type. Keyboard: Tab to the headline, then hold the arrow keys.</p>
@@ -68,12 +77,17 @@
     <button type="button" id="tilt" hidden aria-pressed="false">Tilt</button>
     <span class="meter" id="meter">–</span>
   </div>
-  <p style="margin:8px 0 0;opacity:.75;font-size:12px"><a href="../">Back to the lab</a> · Variable fonts work in every current browser. Microphone needs HTTPS and a permission prompt.</p>
+  <p style="margin:8px 0 0;opacity:.75;font-size:12px">Variable fonts work in every current browser. Microphone needs HTTPS and a permission prompt.</p>
 </details>
 
 <script>
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const toastEl = document.getElementById('toast'); let toastT = 0;
+  function toast(msg, ms = 2600) {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), ms);
+  }
   if (innerWidth >= 900) document.getElementById('cap').open = true;
   const blocks = [...document.querySelectorAll('.type')];
   const letters = [];
@@ -108,7 +122,10 @@
 
   // ---------- inputs ----------
   const ptr = { x: -9999, y: -9999, vx: 0, vy: 0, t: 0, active: false };
+  // Controls are islands: pointing at the caption or a control never stretches the letters under it.
+  const onControl = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return !!t && !!t.closest('a, button, input, select, textarea, summary, .cap'); };
   addEventListener('pointermove', e => {
+    if (onControl(e)) { ptr.active = false; ptr.x = ptr.y = -9999; ptr.vx = ptr.vy = 0; return; }
     const now = performance.now(), dt = Math.max(8, now - ptr.t);
     if (ptr.active) { ptr.vx += ((e.clientX - ptr.x) / dt - ptr.vx) * 0.5; ptr.vy += ((e.clientY - ptr.y) / dt - ptr.vy) * 0.5; }
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = now; ptr.active = true;
@@ -133,26 +150,60 @@
   // microphone: RMS level inflates weight and grade
   let analyser = null, buf, micLevel = 0, stream = null;
   const micBtn = document.getElementById('mic'), lvl = document.getElementById('lvl');
+  let micAC = null, micBusy = false;
+  function micOff() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; analyser = null; lvl.style.width = '0%';
+    if (micAC) { micAC.close().catch(() => {}); micAC = null; }
+    micBtn.setAttribute('aria-pressed', 'false'); micBtn.textContent = 'Use microphone';
+  }
   micBtn.onclick = async () => {
-    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; analyser = null; micBtn.setAttribute('aria-pressed', 'false'); micBtn.textContent = 'Use microphone'; return; }
+    if (micBusy) return;
+    if (stream) { micOff(); toast('Microphone off'); return; }
+    // Fails gracefully: no API (plain http), refused permission, blocked by an iframe's allow list, or no device.
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Microphone: not available here (it needs HTTPS)'); return; }
+    micBusy = true; micBtn.textContent = 'Asking…';
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
-      const ac = new (window.AudioContext || window.webkitAudioContext)();
-      const src = ac.createMediaStreamSource(stream);
-      analyser = ac.createAnalyser(); analyser.fftSize = 1024; buf = new Float32Array(analyser.fftSize);
+      micAC = new (window.AudioContext || window.webkitAudioContext)();
+      const src = micAC.createMediaStreamSource(stream);
+      analyser = micAC.createAnalyser(); analyser.fftSize = 1024; buf = new Float32Array(analyser.fftSize);
       src.connect(analyser);
+      if (micAC.state === 'suspended') await micAC.resume();
       micBtn.setAttribute('aria-pressed', 'true'); micBtn.textContent = 'Stop microphone';
-    } catch (err) { micBtn.textContent = 'Microphone unavailable'; }
+      toast('Microphone on: shout and the type gets loud');
+    } catch (err) {
+      micOff();
+      const n = err && err.name;
+      toast(n === 'NotAllowedError' || n === 'SecurityError' ? 'Microphone: permission refused or blocked on this page'
+        : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'Microphone: no microphone found'
+        : n === 'NotReadableError' ? 'Microphone: in use by another app'
+        : n === 'NotSupportedError' ? 'Microphone: not supported in this browser' : 'Microphone: unavailable');
+    } finally { micBusy = false; }
   };
   // tilt: phone roll leans the letters
   let tilt = 0;
   const tiltBtn = document.getElementById('tilt');
   if ('DeviceOrientationEvent' in window && matchMedia('(pointer: coarse)').matches) {
     tiltBtn.hidden = false;
+    let onTilt = null, noData = 0;
+    const tiltOff = msg => {
+      if (onTilt) removeEventListener('deviceorientation', onTilt);
+      onTilt = null; clearTimeout(noData); tilt = 0;
+      tiltBtn.setAttribute('aria-pressed', 'false');
+      if (msg) toast(msg);
+    };
     tiltBtn.onclick = async () => {
-      try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return; } catch { return; }
+      if (onTilt) return tiltOff('Tilt off');
+      try {
+        if (typeof DeviceOrientationEvent.requestPermission === 'function' &&
+            await DeviceOrientationEvent.requestPermission() !== 'granted') return toast('Tilt: motion access was refused');
+      } catch { return toast('Tilt: motion access is not available here'); }
+      let got = false;
+      addEventListener('deviceorientation', onTilt = e => { if (e.gamma == null) return; got = true; tilt = Math.max(-30, Math.min(30, e.gamma)); });
       tiltBtn.setAttribute('aria-pressed', 'true');
-      addEventListener('deviceorientation', e => { tilt = Math.max(-30, Math.min(30, e.gamma || 0)); });
+      toast('Tilt on: roll the phone to lean the letters');
+      noData = setTimeout(() => { if (!got) tiltOff('Tilt: no motion data. The sensor is blocked or missing.'); }, 1500);
     };
   }
 
@@ -210,6 +261,7 @@
   }
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { fit(); requestAnimationFrame(frame); });
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fit, 120); });
+  window.__labPtr = ptr; window.__labToast = () => toastEl.textContent;
   // letter centres drift as neighbours change width; re-measure when idle
   setInterval(() => { if (Math.hypot(ptr.vx, ptr.vy) < 0.01 && Math.abs(scrollV) < 0.01) measure(); }, 700);
 })();

@@ -12,29 +12,38 @@
   :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sand); color: var(--deep);
-    font-family: "Schibsted Grotesk", system-ui, sans-serif; touch-action: none; }
+    font-family: "Schibsted Grotesk", system-ui, sans-serif; }
   :focus-visible { outline: 3px solid var(--azure); outline-offset: 4px; border-radius: 4px; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .page { position: fixed; inset: 0; display: flex; flex-direction: column; padding: 0 clamp(16px, 5vw, 64px);
-    padding-bottom: 96px; user-select: none; -webkit-user-select: none; }
+    padding-bottom: 96px; user-select: none; -webkit-user-select: none; touch-action: none; }
   /* Each row sits on a string; its bottom edge is the string. */
   .row { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-end; gap: clamp(10px, 2.4vw, 28px); padding-bottom: 6px; }
   .row .w { display: inline-block; will-change: transform; }
   .row.nav { flex: .8 1 0; font-weight: 600; }
-  .row.nav a { color: var(--deep); text-decoration: none; }
+  .row.nav a { color: var(--deep); text-decoration: none; padding: 6px 10px; margin-bottom: -6px; border-radius: 999px;
+    transition: background-color .15s; }
+  .row.nav a:hover { background: rgba(14,42,71,.08); }
+  .row.nav a:active { scale: .96; }
   .row.nav .grow { flex: 1; }
   .row.h { flex: 1.5 1 0; gap: .22em; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700;
     font-variation-settings: "wdth" 80, "opsz" 96; font-size: clamp(44px, min(10vw, 12vh), 136px); line-height: .8;
     letter-spacing: -.02em; padding-bottom: 2px; }
   .row.sub { font-size: clamp(15px, 1.5vw, 19px); }
   .btn { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 12px 20px; cursor: pointer; }
+  .btn { transition: background-color .15s, color .15s; }
   .btn.primary { background: var(--deep); color: var(--sand); }
+  .btn.primary:hover { background: var(--azure); }
   .btn.ghost { background: transparent; color: var(--deep); box-shadow: inset 0 0 0 2px var(--deep); }
+  .btn.ghost:hover { background: var(--deep); color: var(--sand); }
+  .btn:active { scale: .96; }
   .row.small { font-size: 13px; opacity: .7; }
   .sound { position: fixed; top: 12px; right: 12px; z-index: 20; font: inherit; font-size: 13px; font-weight: 650;
     background: var(--deep); color: var(--sand); border: 0; border-radius: 999px; padding: 9px 14px 9px 12px; cursor: pointer;
     display: inline-flex; gap: 8px; align-items: center; }
   .sound svg { width: 16px; height: 16px; }
+  .sound:hover { background: var(--azure); }
+  .sound:active { scale: .96; }
   .sound[aria-pressed="true"] { background: var(--coral); color: var(--deep); }
 
   .cap { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 430px; z-index: 30; background: var(--deep);
@@ -47,13 +56,21 @@
   .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .tools button { font: inherit; font-size: 12px; background: rgba(251,245,234,.12); color: var(--sand);
     border: 1px solid rgba(251,245,234,.25); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .tools button:hover { background: rgba(251,245,234,.24); }
+  .tools button:active { scale: .96; }
+  .toast { position: fixed; left: 50%; top: 16px; z-index: 100; translate: -50% -180%; max-width: calc(100vw - 32px);
+    background: var(--deep); color: var(--sand); font-weight: 600; font-size: 14px; line-height: 1.3; text-align: center;
+    padding: 10px 16px; border-radius: 999px; box-shadow: 0 0 0 2px var(--sand), 0 10px 30px rgba(14,42,71,.25);
+    transition: translate .3s cubic-bezier(.2,0,0,1); pointer-events: none; }
+  .toast.show { translate: -50% 0; }
+  @media (prefers-reduced-motion: reduce) { .toast, .btn, .row.nav a { transition: none; } }
   .meter { font-variant-numeric: tabular-nums; opacity: .75; font-size: 12px; margin-left: auto; }
 </style>
 </head>
 <body>
 <canvas id="cv" aria-hidden="true"></canvas>
 <div class="page" id="page">
-  <div class="row nav"><a class="w" href="#">Work</a><a class="w" href="#">Studio</a><a class="w" href="#">Notes</a><span class="grow"></span></div>
+  <div class="row nav"><a class="w" href="#work">Work</a><a class="w" href="#studio">Studio</a><a class="w" href="#notes">Notes</a><span class="grow"></span></div>
   <div class="row"></div>
   <div class="row h" aria-hidden="true"><span class="w">Headline</span><span class="w">goes</span></div>
   <div class="row h" aria-hidden="true"><span class="w">here,</span><span class="w">in</span><span class="w">tune.</span></div>
@@ -69,16 +86,22 @@
   <span id="soundLabel">Sound off</span>
 </button>
 
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
 <details class="cap" id="cap">
   <summary>Strung page: every rule is a string</summary>
   <p>Sweep across the lines to pluck them: push one slowly to bend it, fast to strum. Words ride on their string. Sound is off until you press the button at the top. Keyboard: keys 1 to 9 pluck, or press Strum.</p>
   <div class="tools"><button type="button" id="strum">Strum</button><span class="meter" id="meter">–</span></div>
-  <p style="margin:8px 0 0;opacity:.75;font-size:12px"><a href="../">Back to the lab</a> · Web Audio, Karplus-Strong plucks rendered in script. All current browsers; iOS plays only after the tap on the sound button.</p>
+  <p style="margin:8px 0 0;opacity:.75;font-size:12px">Web Audio, Karplus-Strong plucks rendered in script. All current browsers; iOS plays only after the tap on the sound button.</p>
 </details>
 
 <script>
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const toastEl = document.getElementById('toast'); let toastT = 0;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
   const rows = [...document.querySelectorAll('.row')];
   if (innerWidth >= 900) document.getElementById('cap').open = true;
@@ -123,7 +146,12 @@
   // ---------- Pointer: catch, bend, slip off ----------
   const MAXD = reduce ? 12 : 30;
   let prev = null;
+  // Controls are islands: pointing at or pressing one never catches a string.
+  // Hit-test the point: a touch stays captured by the element it started on, so e.target would lie during a sweep.
+  const onControl = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return !!t && !!t.closest('a, button, input, select, textarea, summary, .cap, .sound'); };
+  const letGo = () => { prev = null; for (const s of strings) if (s.mode === 'held') pluck(s, s.d, 0.3); };
   addEventListener('pointermove', e => {
+    if (onControl(e)) { if (prev) letGo(); return; }
     const x = e.clientX, y = e.clientY, now = performance.now();
     if (prev && x > X0() && x < X1()) {
       const speed = Math.hypot(x - prev.x, y - prev.y) / Math.max(1, now - prev.t);
@@ -142,8 +170,8 @@
     }
     prev = { x, y, t: now };
   }, { passive: true });
-  addEventListener('pointerleave', () => { prev = null; for (const s of strings) if (s.mode === 'held') pluck(s, s.d, 0.3); });
-  addEventListener('pointerdown', e => { prev = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  document.documentElement.addEventListener('pointerleave', letGo);
+  addEventListener('pointerdown', e => { if (onControl(e)) return; prev = { x: e.clientX, y: e.clientY, t: performance.now() }; });
 
   function pluck(s, amp, speed) {
     s.mode = 'vibe'; s.amp = amp; s.t = performance.now(); s.d = 0;
@@ -197,21 +225,29 @@
   let soundOn = false;
   const soundBtn = document.getElementById('sound');
   soundBtn.onclick = async () => {
-    if (!ac) { if (!(await startAudio())) { document.getElementById('soundLabel').textContent = 'No Web Audio'; return; } }
+    if (!ac) {
+      let ok = false;
+      try { ok = await startAudio(); } catch { ac = null; }
+      if (!ok) { document.getElementById('soundLabel').textContent = 'No Web Audio'; toast('Sound: Web Audio is not available here'); return; }
+    }
     soundOn = !soundOn;
     if (soundOn) await ac.resume(); else await ac.suspend();
     soundBtn.setAttribute('aria-pressed', soundOn);
     document.getElementById('soundLabel').textContent = soundOn ? 'Sound on' : 'Sound off';
     document.getElementById('waves').setAttribute('opacity', soundOn ? '1' : '.35');
+    toast(soundOn ? 'Sound on: sweep across the lines' : 'Sound off');
   };
 
   // ---------- Keyboard ----------
   function strum() { strings.forEach((s, k) => setTimeout(() => { s.px = W * (0.3 + 0.4 * Math.random()); pluck(s, (reduce ? 8 : 22) * (k % 2 ? 1 : -1), 0.6); }, k * 55)); }
   document.getElementById('strum').onclick = strum;
   addEventListener('keydown', e => {
+    // number keys pluck only when focus is not on a control or form field
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('a, button, input, select, textarea, summary, [contenteditable]')) return;
     if (e.key >= '1' && e.key <= '9') { const s = strings[+e.key - 1]; if (s) { s.px = W / 2; pluck(s, reduce ? 10 : 24, 0.5); } }
   });
   document.addEventListener('focusin', e => {
+    if (!e.target.matches || !e.target.matches(':focus-visible')) return; // keyboard focus only, not a click
     const row = e.target.closest && e.target.closest('.row');
     if (row) { const s = strings[rows.indexOf(row)]; const b = e.target.getBoundingClientRect(); s.px = b.left + b.width / 2; pluck(s, 10, 0.2); }
   });
@@ -249,7 +285,11 @@
   }
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { measure(); requestAnimationFrame(frame); });
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(measure, 100); });
-  document.addEventListener('click', e => { if (e.target.closest('a[href="#"]')) e.preventDefault(); });
+  // Placeholder actions, so every control on the page visibly does something.
+  document.getElementById('page').addEventListener('click', e => {
+    const c = e.target.closest('a, button'); if (!c) return;
+    e.preventDefault(); toast(`${c.textContent.trim()}: placeholder action`);
+  });
 })();
 </script>
 </body>
