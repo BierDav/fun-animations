@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sand dig</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Schibsted+Grotesk:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--deep); color: var(--sand);
+    font-family: "Schibsted Grotesk", system-ui, sans-serif; }
+  :focus-visible { outline: 3px solid var(--amber); outline-offset: 4px; border-radius: 6px; }
+  .under { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center;
+    background: radial-gradient(120% 80% at 50% 110%, var(--azure), transparent 60%), var(--deep); transition: rotate .4s cubic-bezier(.2,0,0,1); }
+  .under h1 { margin: 0 auto; font-family: "Bricolage Grotesque", sans-serif; font-weight: 750; font-variation-settings: "wdth" 80, "opsz" 96;
+    font-size: clamp(46px, 10vw, 140px); line-height: .9; letter-spacing: -.02em; max-width: 10ch; }
+  .under p { max-width: 34ch; margin: 22px auto 26px; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.5; opacity: .85; }
+  .under .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 14px 22px; cursor: pointer; }
+  .btn.primary { background: var(--coral); color: var(--deep); }
+  .btn.ghost { background: transparent; color: var(--sand); box-shadow: inset 0 0 0 2px var(--sand); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+  .under { user-select: none; -webkit-user-select: none; }
+  body { touch-action: none; }
+  .tipL .under, .tipL canvas { rotate: -2deg; } .tipR .under, .tipR canvas { rotate: 2deg; }
+  canvas { transition: rotate .4s cubic-bezier(.2,0,0,1); }
+
+  .cap { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 440px; z-index: 30; background: var(--deep);
+    color: var(--sand); border-radius: 14px; padding: 10px 14px 12px; font-size: 13px; line-height: 1.45;
+    box-shadow: 0 0 0 1px rgba(251,245,234,.25), 0 10px 40px rgba(0,0,0,.35); }
+  @media (min-width: 900px) { .cap { left: auto; } }
+  .cap summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  .cap p { margin: 6px 0 8px; }
+  .cap a { color: var(--sand); }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tools button, .tools select { font: inherit; font-size: 12px; background: rgba(251,245,234,.12); color: var(--sand);
+    border: 1px solid rgba(251,245,234,.25); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .tools button[aria-pressed="true"] { background: var(--sand); color: var(--deep); }
+  .meter { font-variant-numeric: tabular-nums; opacity: .75; font-size: 12px; margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="under" id="under">
+  <h1>Headline goes here</h1>
+  <p>Everything worth finding on this page is under the sand. A supporting line sits here.</p>
+  <div class="row"><button class="btn primary" type="button">Primary action</button><button class="btn ghost" type="button">Secondary</button></div>
+</div>
+<canvas id="cv" aria-hidden="true"></canvas>
+<canvas id="air" aria-hidden="true"></canvas>
+
+<details class="cap" id="cap">
+  <summary>Sand dig: the hero is buried</summary>
+  <p>Drag to push sand around; flick hard to throw it off the screen. It slides back at its natural angle. Phones: <b>Tilt</b> pours the dune sideways. Desktop: hold ← or → to tip the page. <b>Wave</b> washes it all away; Tab to a button and the sand around it blows off.</p>
+  <div class="tools">
+    <button type="button" id="wave">Wave</button>
+    <button type="button" id="bury">Bury again</button>
+    <button type="button" id="tilt" hidden aria-pressed="false">Tilt</button>
+    <select id="grain" aria-label="Grain size"><option value="4">Coarse 4px</option><option value="3" selected>Medium 3px</option><option value="2">Fine 2px</option><option value="1">Dust 1px</option></select>
+    <span class="meter" id="meter">–</span>
+  </div>
+  <p style="margin:8px 0 0;opacity:.75;font-size:12px"><a href="../">Back to the lab</a> · Canvas 2D cellular automaton, no libraries. Every current browser; tilt needs a phone (iOS asks permission).</p>
+</details>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (innerWidth >= 900) document.getElementById('cap').open = true;
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const air = document.getElementById('air'), actx = air.getContext('2d');
+  const meter = document.getElementById('meter');
+
+  // ABGR palette for the Uint32 view (little endian)
+  const hex = h => { const n = parseInt(h.slice(1), 16); return (255 << 24 | (n & 255) << 16 | (n >> 8 & 255) << 8 | n >> 16) >>> 0; };
+  const PAL = new Uint32Array([0, hex('#F3E6CC'), hex('#EAD7AF'), hex('#F8EFDD'), hex('#E0C894'), hex('#F2A023'), hex('#FF6B5A')]);
+  const CSSPAL = ['', '#F3E6CC', '#EAD7AF', '#F8EFDD', '#E0C894', '#F2A023', '#FF6B5A'];
+  const grain = () => { const r = Math.random(); return r < 0.004 ? 6 : r < 0.014 ? 5 : 1 + (Math.random() * 4 | 0); };
+
+  let CS = coarse ? 4 : 3, cols, rows, grid, stamp, img, u32, pass = 1;
+  let box = null;                 // dirty region {x0,y0,x1,y1}; null = asleep
+  let rbox = null;                // region to repaint this frame
+  let G = [0, 1];                 // gravity, one of 8 grid directions
+  let parts = [];                 // airborne grains {x,y,vx,vy,c} in cell units
+  let pour = 0, openEdge = 0;     // cells left to pour; wave: open the left edge
+
+  function setup(fill) {
+    const W = innerWidth, H = innerHeight;
+    cols = Math.ceil(W / CS); rows = Math.ceil(H / CS);
+    cv.width = air.width = cols; cv.height = air.height = rows;
+    grid = new Uint8Array(cols * rows); stamp = new Uint8Array(cols * rows);
+    img = ctx.createImageData(cols, rows); u32 = new Uint32Array(img.data.buffer);
+    parts = [];
+    if (fill) bury(false);
+    wake(0, 0, cols - 1, rows - 1);
+  }
+  function wake(x0, y0, x1, y1) {
+    if (!box) box = { x0, y0, x1, y1 };
+    else { box.x0 = Math.min(box.x0, x0); box.y0 = Math.min(box.y0, y0); box.x1 = Math.max(box.x1, x1); box.y1 = Math.max(box.y1, y1); }
+  }
+  function bury(instant) {
+    // a dune whose surface sits above the headline; half of it is laid down, the rest pours from the sky
+    const surf = x => rows * (0.14 + 0.05 * Math.sin(x / cols * 5.1) + 0.03 * Math.sin(x / cols * 13.7 + 1));
+    const pre = instant || reduce ? 0 : rows * 0.5;
+    let missing = 0;
+    for (let x = 0; x < cols; x++) {
+      const s = Math.max(0, Math.floor(surf(x)));
+      for (let y = s; y < rows; y++) {
+        const i = y * cols + x;
+        if (grid[i]) continue;
+        if (y >= pre) grid[i] = grain(); else missing++;
+      }
+    }
+    pour = missing;
+    wake(0, 0, cols - 1, rows - 1);
+  }
+
+  // ---------- simulation ----------
+  const DIRS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+  const rot = (d, k) => DIRS[(DIRS.findIndex(e => e[0] === d[0] && e[1] === d[1]) + k + 8) % 8];
+  function step() {
+    if (!box) return;
+    pass = (pass % 250) + 1;
+    const [dx, dy] = G, A = rot(G, 1), B = rot(G, -1);
+    const x0 = Math.max(0, box.x0 - 2), x1 = Math.min(cols - 1, box.x1 + 2), y0 = Math.max(0, box.y0 - 2), y1 = Math.min(rows - 1, box.y1 + 2);
+    let nb = null;
+    const ys = dy > 0 ? -1 : 1, yStart = dy > 0 ? y1 : y0, yEnd = dy > 0 ? y0 - 1 : y1 + 1;
+    let flip = pass & 1;
+    for (let y = yStart; y !== yEnd; y += ys) {
+      flip ^= 1;
+      const xs = dx > 0 ? -1 : dx < 0 ? 1 : (flip ? 1 : -1);
+      const xStart = xs < 0 ? x1 : x0, xEnd = xs < 0 ? x0 - 1 : x1 + 1;
+      const row = y * cols;
+      for (let x = xStart; x !== xEnd; x += xs) {
+        const i = row + x, c = grid[i];
+        if (!c || stamp[i] === pass) continue;
+        let tx = x + dx, ty = y + dy, moved = false;
+        for (let k = 0; k < 3 && !moved; k++) {
+          if (k === 1) { const r = Math.random() < 0.5 ? A : B; tx = x + r[0]; ty = y + r[1]; }
+          else if (k === 2) { const r = tx === x + A[0] && ty === y + A[1] ? B : A; tx = x + r[0]; ty = y + r[1]; }
+          if (tx < 0 || ty < 0 || tx >= cols || ty >= rows) {
+            if (openEdge && tx < 0) { grid[i] = 0; moved = true; }
+            continue;
+          }
+          const j = ty * cols + tx;
+          if (!grid[j]) { grid[j] = c; grid[i] = 0; stamp[j] = pass; moved = true; }
+        }
+        if (moved) {
+          if (!nb) nb = { x0: x, y0: y, x1: x, y1: y };
+          if (x < nb.x0) nb.x0 = x; if (x > nb.x1) nb.x1 = x; if (y < nb.y0) nb.y0 = y; if (y > nb.y1) nb.y1 = y;
+        }
+      }
+    }
+    if (!rbox) rbox = { x0, y0, x1, y1 };
+    else { rbox.x0 = Math.min(rbox.x0, x0); rbox.y0 = Math.min(rbox.y0, y0); rbox.x1 = Math.max(rbox.x1, x1); rbox.y1 = Math.max(rbox.y1, y1); }
+    box = nb;
+  }
+  function render(x0, y0, x1, y1) {
+    for (let y = y0; y <= y1; y++) { const row = y * cols; for (let x = x0; x <= x1; x++) u32[row + x] = PAL[grid[row + x]]; }
+    ctx.putImageData(img, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+  }
+
+  // ---------- airborne grains ----------
+  function launch(x, y, vx, vy) {
+    const i = y * cols + x, c = grid[i];
+    if (!c) return;
+    grid[i] = 0;
+    parts.push({ x: x + 0.5, y: y + 0.5, vx, vy, c });
+  }
+  function flyParts(dt) {
+    const g = 0.35 * (dt / 16);
+    const keep = [];
+    for (const p of parts) {
+      p.vx *= 0.99; p.vy *= 0.99;
+      p.vx += G[0] * g; p.vy += G[1] * g;
+      const nx = p.x + p.vx * dt / 16, ny = p.y + p.vy * dt / 16;
+      if (nx < -2 || nx > cols + 2 || ny > rows + 2) continue;            // thrown off-screen: gone
+      const cx = nx | 0, cy = ny | 0;
+      if (ny >= 0 && cx >= 0 && cx < cols && cy < rows && grid[cy * cols + cx]) {
+        // landed: settle in the last free cell along the way back
+        let lx = p.x | 0, ly = p.y | 0;
+        if (lx >= 0 && lx < cols && ly >= 0 && ly < rows && !grid[ly * cols + lx]) { grid[ly * cols + lx] = p.c; wake(lx, ly, lx, ly); }
+        else { const fy = Math.max(0, ly - 1); if (lx >= 0 && lx < cols && !grid[fy * cols + lx]) { grid[fy * cols + lx] = p.c; wake(lx, fy, lx, fy); } }
+        continue;
+      }
+      if (cy >= rows - 1 && ny >= 0) { const bx = Math.max(0, Math.min(cols - 1, cx)), by = rows - 1; if (!grid[by * cols + bx]) { grid[by * cols + bx] = p.c; wake(bx, by, bx, by); } continue; }
+      p.x = nx; p.y = ny; keep.push(p);
+    }
+    parts = keep;
+    actx.clearRect(0, 0, cols, rows);
+    for (const p of parts) { actx.fillStyle = CSSPAL[p.c]; actx.fillRect(p.x | 0, p.y | 0, 1, 1); }
+  }
+
+  // ---------- brush: push sand along the stroke, throw it when fast ----------
+  let ptr = null;
+  const R = () => Math.max(4, Math.round((coarse ? 34 : 28) / CS));
+  function brush(px, py, vx, vy) {
+    const r = R(), cx = px / CS, cy = py / CS;
+    const sp = Math.hypot(vx, vy);
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(cols - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(rows - 1, Math.ceil(cy + r));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const ox = x + 0.5 - cx, oy = y + 0.5 - cy, d = Math.hypot(ox, oy);
+      if (d > r || !grid[y * cols + x]) continue;
+      const nx = ox / (d || 1), ny = oy / (d || 1);
+      if (sp > 0.6) {
+        // throw: pointer velocity (cells/frame) plus a radial kick
+        launch(x, y, vx * 0.9 + nx * 1.5 + (Math.random() - 0.5), vy * 0.9 + ny * 1.5 - Math.random() * 1.2);
+      } else {
+        // shove: move the grain to the first free cell outward
+        const mx = nx + vx * 2, my = ny + vy * 2, m = Math.hypot(mx, my) || 1;
+        let tx = x, ty = y;
+        for (let s = 1; s <= r + 3; s++) {
+          const qx = Math.round(x + mx / m * (r - d + s)), qy = Math.round(y + my / m * (r - d + s));
+          if (qx < 0 || qy < 0 || qx >= cols || qy >= rows) break;
+          if (!grid[qy * cols + qx]) { tx = qx; ty = qy; break; }
+        }
+        if (tx !== x || ty !== y) { grid[ty * cols + tx] = grid[y * cols + x]; grid[y * cols + x] = 0; wake(Math.min(x, tx), Math.min(y, ty), Math.max(x, tx), Math.max(y, ty)); }
+      }
+    }
+    wake(x0, y0, x1, y1);
+  }
+  addEventListener('pointerdown', e => {
+    if (e.target.closest('.cap')) return;
+    ptr = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+    brush(e.clientX, e.clientY, 0, 0);
+  });
+  addEventListener('pointermove', e => {
+    if (!ptr) return;
+    const now = performance.now(), dt = Math.max(8, now - ptr.t);
+    const vx = (e.clientX - ptr.x) / CS / dt * 16, vy = (e.clientY - ptr.y) / CS / dt * 16; // cells per frame
+    const dist = Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y), n = Math.max(1, Math.ceil(dist / (R() * CS * 0.5)));
+    for (let k = 1; k <= n; k++) brush(ptr.x + (e.clientX - ptr.x) * k / n, ptr.y + (e.clientY - ptr.y) * k / n, vx, vy);
+    ptr.moved += dist; ptr.x = e.clientX; ptr.y = e.clientY; ptr.t = now;
+  });
+  const up = () => { ptr = null; };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  // a click on a buried button does nothing until it is dug out
+  document.getElementById('under').addEventListener('click', e => {
+    const x = Math.floor(e.clientX / CS), y = Math.floor(e.clientY / CS);
+    if (e.detail && grid[y * cols + x]) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  // keyboard: focusing a buried control blows the sand off it
+  document.getElementById('under').addEventListener('focusin', e => {
+    const r = e.target.getBoundingClientRect();
+    const x0 = Math.max(0, Math.floor((r.left - 30) / CS)), x1 = Math.min(cols - 1, Math.ceil((r.right + 30) / CS));
+    const y0 = Math.max(0, Math.floor((r.top - 30) / CS)), y1 = Math.min(rows - 1, Math.ceil((r.bottom + 30) / CS));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const ox = x - cx, oy = y - cy, d = Math.hypot(ox, oy) || 1;
+      if (reduce) { grid[y * cols + x] = 0; continue; }
+      launch(x, y, ox / d * 2.5 + (Math.random() - .5), -Math.abs(oy / d) * 2 - Math.random() * 2);
+    }
+    wake(x0, y0, x1, y1); render(x0, y0, x1, y1);
+  });
+
+  // ---------- controls ----------
+  let waveT = 0;
+  document.getElementById('wave').onclick = () => {
+    if (reduce) { grid.fill(0); parts = []; wake(0, 0, cols - 1, rows - 1); return; }
+    waveT = performance.now(); openEdge = 1;
+  };
+  document.getElementById('bury').onclick = () => { openEdge = 0; waveT = 0; bury(false); };
+  document.getElementById('grain').onchange = e => { CS = +e.target.value; setup(true); };
+  const keys = new Set();
+  addEventListener('keydown', e => {
+    if (e.target.closest('select')) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { keys.add(e.key); e.preventDefault(); updateTip(); }
+  });
+  addEventListener('keyup', e => { keys.delete(e.key); updateTip(); });
+  function updateTip() {
+    const l = keys.has('ArrowLeft'), r = keys.has('ArrowRight');
+    document.body.classList.toggle('tipL', l && !r); document.body.classList.toggle('tipR', r && !l);
+    setGravity(l && !r ? [-1, 1] : r && !l ? [1, 1] : [0, 1]);
+  }
+  function setGravity(g) { if (g[0] !== G[0] || g[1] !== G[1]) { G = g; wake(0, 0, cols - 1, rows - 1); } }
+  const tiltBtn = document.getElementById('tilt');
+  if ('DeviceOrientationEvent' in window && coarse) {
+    tiltBtn.hidden = false;
+    tiltBtn.onclick = async () => {
+      try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return; } catch { return; }
+      tiltBtn.setAttribute('aria-pressed', 'true');
+      addEventListener('deviceorientation', e => {
+        const ang = ((screen.orientation && screen.orientation.angle) || 0) * Math.PI / 180;
+        let gx = Math.sin((e.gamma || 0) * Math.PI / 180), gy = Math.sin((e.beta || 0) * Math.PI / 180);
+        [gx, gy] = [gx * Math.cos(-ang) - gy * Math.sin(-ang), gx * Math.sin(-ang) + gy * Math.cos(-ang)];
+        if (Math.hypot(gx, gy) < 0.2) return setGravity([0, 1]);
+        const k = Math.round(Math.atan2(gx, gy) / (Math.PI / 4));   // 0 = down
+        setGravity(DIRS[((k % 8) + 8) % 8]);
+      });
+    };
+  }
+
+  // ---------- loop ----------
+  let last = performance.now(), fpsEMA = 60, lastMeter = 0, simMs = 0;
+  function frame(now) {
+    const dt = Math.min(40, now - last); last = now;
+    fpsEMA += (1000 / Math.max(1, dt) - fpsEMA) * 0.08;
+    const t0 = performance.now();
+    if (pour > 0) { // rain the rest of the dune in from the top
+      const n = Math.min(pour, Math.ceil(cols * 0.9));
+      for (let k = 0; k < n; k++) { const x = Math.random() * cols | 0, y = Math.random() * 3 | 0; if (!grid[y * cols + x]) { grid[y * cols + x] = grain(); pour--; } }
+      wake(0, 0, cols - 1, 4);
+    }
+    if (waveT) { // the wave: the sea pushes everything left and out
+      const k = (now - waveT) / 1600;
+      const front = Math.floor(cols * (1 - k));
+      for (let y = 0; y < rows; y++) for (let x = Math.max(0, front); x < Math.min(cols, front + 6); x++) launch(x, y, -3 - Math.random() * 3, -Math.random() * 2);
+      wake(Math.max(0, front - 2), 0, Math.min(cols - 1, front + 8), rows - 1);
+      if (k > 1.05) { waveT = 0; setTimeout(() => (openEdge = 0), 1500); }
+    }
+    const sub = CS >= 3 ? 3 : 2;
+    for (let s = 0; s < sub; s++) step();
+    if (box) { const b = box; if (!rbox) rbox = { ...b }; else { rbox.x0 = Math.min(rbox.x0, b.x0); rbox.y0 = Math.min(rbox.y0, b.y0); rbox.x1 = Math.max(rbox.x1, b.x1); rbox.y1 = Math.max(rbox.y1, b.y1); } }
+    if (rbox) { render(Math.max(0, rbox.x0), Math.max(0, rbox.y0), Math.min(cols - 1, rbox.x1), Math.min(rows - 1, rbox.y1)); rbox = null; }
+    flyParts(dt);
+    simMs += (performance.now() - t0 - simMs) * 0.1;
+    if (now - lastMeter > 500) {
+      lastMeter = now;
+      let n = 0; for (let i = 0; i < grid.length; i++) n += grid[i] ? 1 : 0;
+      meter.textContent = `${(n / 1000).toFixed(0)}k grains, ${simMs.toFixed(1)} ms sim, ${Math.round(fpsEMA)} fps`;
+      window.__lab = { fps: fpsEMA, simMs, grains: n, cells: grid.length, CS };
+    }
+    requestAnimationFrame(frame);
+  }
+  window.__labGrain = v => { CS = v; setup(true); };
+  window.__labRain = () => { for (let i = 0; i < grid.length; i++) if (Math.random() < 0.5) grid[i] = 0; wake(0, 0, cols - 1, rows - 1); };
+  setup(true);
+  requestAnimationFrame(frame);
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => setup(true), 200); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Droplet nav</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Schibsted+Grotesk:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--azure); color: var(--sand);
+    font-family: "Schibsted Grotesk", system-ui, sans-serif; }
+  :focus-visible { outline: 3px solid var(--amber); outline-offset: 4px; border-radius: 999px; }
+
+  /* Liquid layer: shapes only, blurred then thresholded = gooey merges */
+  .goo { position: fixed; inset: 0; filter: url(#goo); pointer-events: none; z-index: 1; }
+  .goo > * { position: absolute; left: 0; top: 0; background: var(--deep); will-change: transform; }
+  .pill { border-radius: 999px; }
+  .blob { border-radius: 999px; }
+  .curs { width: 22px; height: 22px; border-radius: 50%; }
+
+  nav { position: fixed; z-index: 2; left: 50%; top: 22px; translate: -50% 0; display: flex; gap: 4px; padding: 8px; }
+  nav a { position: relative; display: block; color: var(--sand); text-decoration: none; font-weight: 650; font-size: 15px;
+    padding: 12px 18px; border-radius: 999px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+    will-change: transform; }
+  nav a.held { cursor: grabbing; }
+  nav a:hover:not(.held) { color: var(--amber); }
+
+  .hero { position: fixed; inset: auto 0 0 0; padding: 0 clamp(16px, 5vw, 64px) clamp(120px, 18vh, 200px); pointer-events: none; }
+  .hero h1 { margin: 0; font-family: "Bricolage Grotesque", sans-serif; font-weight: 750; font-variation-settings: "wdth" 80, "opsz" 96;
+    font-size: clamp(46px, 10vw, 150px); line-height: .9; letter-spacing: -.02em; max-width: 11ch; }
+  .hero p { max-width: 34ch; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.5; margin: 20px 0 0; }
+
+  /* Panels: popovers anchored to wherever the droplet landed */
+  .drop-anchor { position: fixed; width: 1px; height: 1px; anchor-name: --drop; pointer-events: none; }
+  .panel { margin: 0; border: 0; padding: 22px 22px 18px; width: min(340px, calc(100vw - 32px)); border-radius: 22px;
+    background: var(--sand); color: var(--deep); box-shadow: 0 20px 60px rgba(14,42,71,.35);
+    position-anchor: --drop; position-area: bottom span-right; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    inset: auto; margin: 10px; }
+  .panel h2 { margin: 0 0 8px; font-family: "Bricolage Grotesque", sans-serif; font-variation-settings: "wdth" 85; font-size: 30px; line-height: 1; }
+  .panel p { margin: 0 0 14px; line-height: 1.5; font-size: 15px; }
+  .panel button { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--deep); color: var(--sand); cursor: pointer; }
+  .panel button:focus-visible { outline-color: var(--azure); }
+  ::view-transition-group(panel) { animation-duration: .45s; animation-timing-function: cubic-bezier(.2,0,0,1); }
+
+  .cap { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 440px; z-index: 30; background: var(--deep);
+    color: var(--sand); border-radius: 14px; padding: 10px 14px 12px; font-size: 13px; line-height: 1.45; }
+  @media (min-width: 900px) { .cap { left: auto; } }
+  .cap summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  .cap p { margin: 6px 0 4px; }
+  .cap a { color: var(--sand); }
+  .support { font-size: 12px; opacity: .8; }
+  .meter { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="goo" x="-10%" y="-10%" width="120%" height="120%">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="b"/>
+    <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" result="g"/>
+    <feComposite in="SourceGraphic" in2="g" operator="atop"/>
+  </filter>
+</svg>
+<div class="goo" id="liquid" aria-hidden="true"><div class="pill" id="pill"></div><div class="curs" id="curs"></div></div>
+<nav id="nav" aria-label="Placeholder">
+  <a href="#work" data-panel="p-work">Work</a>
+  <a href="#studio" data-panel="p-studio">Studio</a>
+  <a href="#notes" data-panel="p-notes">Notes</a>
+  <a href="#hello" data-panel="p-hello">Say hello</a>
+</nav>
+<div class="hero"><h1>Headline goes here</h1><p>The menu at the top is a drop of water. Pull a link out of it and let go somewhere.</p></div>
+<div class="drop-anchor" id="anchor"></div>
+<div class="panel" popover="manual" id="p-work"><h2>Work</h2><p>Panel content goes here. This opened where the droplet landed, on whichever side had room.</p><button type="button" popovertarget="p-work" popovertargetaction="hide">Close</button></div>
+<div class="panel" popover="manual" id="p-studio"><h2>Studio</h2><p>Placeholder for a short paragraph about the studio.</p><button type="button" popovertarget="p-studio" popovertargetaction="hide">Close</button></div>
+<div class="panel" popover="manual" id="p-notes"><h2>Notes</h2><p>Placeholder for a list of recent notes or articles.</p><button type="button" popovertarget="p-notes" popovertargetaction="hide">Close</button></div>
+<div class="panel" popover="manual" id="p-hello"><h2>Say hello</h2><p>Placeholder for an email address and a short invitation.</p><button type="button" popovertarget="p-hello" popovertargetaction="hide">Close</button></div>
+
+<details class="cap" id="cap">
+  <summary>Droplet nav: the menu is liquid</summary>
+  <p>Drag a link out of the pill: it stretches, snaps off as a droplet, and where you drop it, it bursts into a panel. Drop a second one while a panel is open and the panel flows over. Tap or Enter on a link drips it out for you. Esc or a click outside sends the drop home.</p>
+  <p class="support" id="support"></p>
+  <p class="support"><a href="../">Back to the lab</a> <span class="meter" id="meter"></span></p>
+</details>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fine = matchMedia('(pointer: fine)').matches;
+  if (innerWidth >= 900) document.getElementById('cap').open = true;
+  const goo = document.getElementById("liquid"), pill = document.getElementById('pill'), curs = document.getElementById('curs');
+  const nav = document.getElementById('nav'), anchor = document.getElementById('anchor');
+  const links = [...nav.querySelectorAll('a')];
+  const hasAnchor = CSS.supports('position-area: bottom') && CSS.supports('anchor-name: --a');
+  const hasVT = 'startViewTransition' in document;
+  const hasPopover = HTMLElement.prototype.hasOwnProperty('popover');
+  document.getElementById('support').textContent =
+    `This browser: anchor positioning ${hasAnchor ? 'yes' : 'no (script places the panel)'}, view transitions ${hasVT ? 'yes' : 'no (instant swap)'}, popover ${hasPopover ? 'yes' : 'no'}. Gooey SVG filter on HTML works everywhere; Safari renders it more slowly.`;
+
+  // ---------- liquid bodies ----------
+  const drops = links.map(a => {
+    const el = document.createElement('div'); el.className = 'blob'; goo.appendChild(el);
+    return { a, el, panel: document.getElementById(a.dataset.panel), home: null, x: 0, y: 0, w: 0, h: 0, vx: 0, vy: 0,
+      tx: null, ty: null, state: 'home', s: 0 };
+  });
+  function layout() {
+    const n = nav.getBoundingClientRect();
+    Object.assign(pill.style, { width: n.width + 'px', height: n.height + 'px', transform: `translate(${n.left}px, ${n.top}px)` });
+    for (const d of drops) {
+      const r = d.a.getBoundingClientRect();
+      const tr = new DOMMatrix(getComputedStyle(d.a).transform);
+      d.home = { x: r.left - tr.m41 + r.width / 2, y: r.top - tr.m42 + r.height / 2, w: r.width, h: r.height };
+      if (d.state === 'home') { d.x = d.home.x; d.y = d.home.y; }
+    }
+  }
+  const DROP = 66;   // droplet diameter once it has snapped off
+  function draw(d) {
+    const dist = Math.hypot(d.x - d.home.x, d.y - d.home.y);
+    const k = Math.min(1, dist / 60);                       // chip -> round drop as it leaves
+    const w = d.home.w + (DROP - d.home.w) * k, h = d.home.h + (DROP - d.home.h) * k;
+    // stretch along velocity: liquid elongates when it moves
+    const sp = Math.min(0.35, Math.hypot(d.vx, d.vy) / 60), ang = Math.atan2(d.vy, d.vx);
+    d.el.style.width = w + 'px'; d.el.style.height = h + 'px';
+    d.el.style.transform = `translate(${d.x - w / 2}px, ${d.y - h / 2}px) rotate(${ang}rad) scale(${1 + sp}, ${1 - sp * 0.6}) rotate(${-ang}rad)`;
+    d.el.style.opacity = d.state === 'open' ? 0 : 1;
+    d.a.style.transform = d.state === 'open' ? `translate(${d.x - d.home.x}px, ${d.y - d.home.y}px) scale(0)` : `translate(${d.x - d.home.x}px, ${d.y - d.home.y}px)`;
+  }
+
+  // ---------- dragging ----------
+  let held = null;
+  links.forEach((a, i) => {
+    const d = drops[i];
+    a.addEventListener('pointerdown', e => {
+      e.preventDefault(); a.setPointerCapture(e.pointerId);
+      held = { d, id: e.pointerId, ox: e.clientX - d.x, oy: e.clientY - d.y, sx: e.clientX, sy: e.clientY, moved: false };
+      if (d.state === 'open') { d.panel.hidePopover(); }
+      d.state = 'held'; a.classList.add('held');
+    });
+    a.addEventListener('pointermove', e => {
+      if (!held || held.d !== d) return;
+      if (Math.hypot(e.clientX - held.sx, e.clientY - held.sy) > 5) held.moved = true;
+      d.tx = e.clientX - held.ox; d.ty = e.clientY - held.oy;
+    });
+    const end = e => {
+      if (!held || held.d !== d) return;
+      a.classList.remove('held');
+      const moved = held.moved; held = null;
+      const far = Math.hypot(d.x - d.home.x, d.y - d.home.y) > 95;
+      if (!moved) { drip(d); return; }
+      if (far) burst(d); else goHome(d);
+    };
+    a.addEventListener('pointerup', end); a.addEventListener('pointercancel', end);
+    a.addEventListener('click', e => e.preventDefault());
+    a.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drip(d); } });
+  });
+  function goHome(d) { d.state = 'home'; d.tx = d.home.x; d.ty = d.home.y; }
+  function drip(d) {
+    // tap or keyboard: the drop falls out of the pill by itself, then bursts
+    const target = { x: Math.min(innerWidth - 40, Math.max(40, d.home.x)), y: d.home.y + Math.min(190, innerHeight * 0.22) };
+    if (reduce) { d.x = target.x; d.y = target.y; burst(d); return; }
+    d.state = 'drip'; d.tx = target.x; d.ty = target.y; d.vy = 2;
+    setTimeout(() => { if (d.state === 'drip') burst(d); }, 520);
+  }
+  function burst(d) {
+    const open = drops.find(o => o !== d && o.state === 'open');
+    Object.assign(anchor.style, { left: d.x + 'px', top: d.y + 'px' });
+    d.tx = d.x; d.ty = d.y; d.vx = d.vy = 0;
+    const show = () => {
+      if (open) { open.panel.hidePopover(); }
+      d.state = 'open'; draw(d);
+      d.panel.showPopover();
+      if (!hasAnchor) placeByHand(d);
+      const first = d.panel.querySelector('button'); if (first && !held) first.focus({ preventScroll: true });
+    };
+    if (open && hasVT && !reduce) {
+      // the open panel flows over into the new one (shared view-transition-name)
+      open.panel.style.viewTransitionName = 'panel'; d.panel.style.viewTransitionName = 'panel';
+      open.closing = 'swap';
+      document.startViewTransition(show);
+    } else {
+      show();
+      if (!reduce) splash(d);
+    }
+  }
+  function splash(d) {
+    // the panel grows out of the droplet: a circle reveal from the landing point
+    const r = d.panel.getBoundingClientRect();
+    const ox = d.x - r.left, oy = d.y - r.top;
+    const R = Math.hypot(Math.max(ox, r.width - ox), Math.max(oy, r.height - oy));
+    d.panel.animate([{ clipPath: `circle(${DROP / 2}px at ${ox}px ${oy}px)` }, { clipPath: `circle(${R}px at ${ox}px ${oy}px)` }],
+      { duration: 520, easing: 'cubic-bezier(.2,0,0,1)' });
+  }
+  function placeByHand(d) {
+    const p = d.panel, w = p.offsetWidth, h = p.offsetHeight;
+    let x = d.x + 10, y = d.y + 10;
+    if (x + w > innerWidth - 10) x = d.x - w - 10;
+    if (y + h > innerHeight - 10) y = d.y - h - 10;
+    Object.assign(p.style, { position: 'fixed', inset: 'auto', left: Math.max(10, x) + 'px', top: Math.max(10, y) + 'px', margin: 0 });
+  }
+  for (const d of drops) {
+    d.panel.addEventListener('toggle', e => {
+      if (e.newState !== 'closed') return;
+      if (d.closing === 'swap') { d.closing = null; goHome(d); return; }
+      if (d.state === 'open') { d.state = 'returning'; draw(d); goHome(d); }
+    });
+  }
+
+  // manual popovers, so a second drop can flow the open panel over; light dismiss by hand
+  document.addEventListener('pointerdown', e => {
+    if (e.target.closest('.panel, nav, .cap')) return;
+    drops.forEach(d => { if (d.state === 'open') d.panel.hidePopover(); });
+  });
+  addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const d = drops.find(o => o.state === 'open');
+    if (d) { d.panel.hidePopover(); d.a.focus(); }
+  });
+
+  // cursor droplet: it joins the pill when you come near
+  let cx = -100, cy = -100, ccx = -100, ccy = -100;
+  if (fine && !reduce) addEventListener('pointermove', e => { cx = e.clientX; cy = e.clientY; }, { passive: true });
+
+  // ---------- springs ----------
+  const K = reduce ? 600 : 220, C = reduce ? 50 : 18;
+  let last = performance.now(), fpsEMA = 60, lastMeter = 0;
+  const meter = document.getElementById('meter');
+  function frame(now) {
+    const dt = Math.min(0.033, (now - last) / 1000); last = now;
+    fpsEMA += (1 / Math.max(dt, 0.001) - fpsEMA) * 0.08;
+    for (const d of drops) {
+      if (d.tx == null) { d.tx = d.home.x; d.ty = d.home.y; }
+      const stiff = d.state === 'held' ? K * 1.6 : K;
+      const ax = stiff * (d.tx - d.x) - C * d.vx, ay = stiff * (d.ty - d.y) - C * d.vy;
+      d.vx += ax * dt; d.vy += ay * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+      if (d.state === 'home' && Math.hypot(d.x - d.home.x, d.y - d.home.y) < 0.3 && Math.hypot(d.vx, d.vy) < 1) { d.x = d.home.x; d.y = d.home.y; d.vx = d.vy = 0; }
+      draw(d);
+    }
+    // cursor drop: full size near the pill, gone far away
+    ccx += (cx - ccx) * 0.25; ccy += (cy - ccy) * 0.25;
+    const pr = pill.getBoundingClientRect();
+    const gap = Math.hypot(Math.max(pr.left - ccx, 0, ccx - pr.right), Math.max(pr.top - ccy, 0, ccy - pr.bottom));
+    const s = Math.max(0, 1 - gap / 140);
+    curs.style.transform = `translate(${ccx - 11}px, ${ccy - 11}px) scale(${s})`;
+    if (now - lastMeter > 500) { lastMeter = now; meter.textContent = `${Math.round(fpsEMA)} fps`; window.__lab = { fps: fpsEMA, open: drops.filter(d => d.state === 'open').map(d => d.a.textContent) }; }
+    requestAnimationFrame(frame);
+  }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { layout(); requestAnimationFrame(frame); });
+  addEventListener('resize', layout);
+})();
+</script>
+</body>
+</html>

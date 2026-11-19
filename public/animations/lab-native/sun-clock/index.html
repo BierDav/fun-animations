@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sun clock</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Schibsted+Grotesk:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  /* The whole page is one scroll-driven animation on <html>. Every colour, the sun's
+     angle and the clock are registered custom properties that it interpolates.
+     No JavaScript runs while you scroll (except the 6-line fallback for browsers
+     without scroll timelines). */
+  @property --sky   { syntax: "<color>"; inherits: true; initial-value: #FBF5EA; }
+  @property --sea   { syntax: "<color>"; inherits: true; initial-value: #1F6FC5; }
+  @property --ink   { syntax: "<color>"; inherits: true; initial-value: #0E2A47; }
+  @property --shade { syntax: "<color>"; inherits: true; initial-value: #E6DCC8; }
+  @property --sun-a { syntax: "<angle>"; inherits: true; initial-value: -90deg; }
+  @property --mins  { syntax: "<integer>"; inherits: true; initial-value: 360; }
+  @property --stars { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA;
+    --horizon: 76svh; --rx: min(42vw, 620px); --ry: min(56svh, 520px);
+    animation: day 1s linear both paused, arc 1s linear both paused; }
+  @supports (animation-timeline: scroll()) {
+    :root { animation-play-state: running; animation-timeline: scroll(root block); }
+  }
+  @keyframes arc {
+    from { --sun-a: -90deg; --mins: 360; }
+    to   { --sun-a: 128.6deg; --mins: 1380; }   /* 06:00 to 23:00, the sun sets at 20:00 */
+  }
+  @keyframes day {
+    0%    { --sky:#F6D3BF; --sea:#2A5F9A; --ink:#0E2A47; --shade:#E8B49C; --stars:0; }
+    17.6% { --sky:#FBF5EA; --sea:#1F6FC5; --ink:#0E2A47; --shade:#E4D8C2; }
+    41%   { --sky:#FBF5EA; --sea:#1F6FC5; --ink:#0E2A47; --shade:#E4D8C2; }
+    64.7% { --sky:#F8D79A; --sea:#1A5AA3; --ink:#0E2A47; --shade:#E2B060; }
+    79.4% { --sky:#F2A023; --sea:#0E2A47; --ink:#0E2A47; --shade:#D27F1E; --stars:0; }
+    83%   { --sky:#FF6B5A; --ink:#0E2A47; }
+    86%   { --ink:#FBF5EA; }
+    88.2% { --sky:#33385E; --sea:#0B2039; --shade:#33385E; --stars:.6; }
+    100%  { --sky:#0E2A47; --sea:#071A2E; --ink:#FBF5EA; --shade:#0E2A47; --stars:1; }
+  }
+
+  * { box-sizing: border-box; }
+  html { scrollbar-color: var(--ink) transparent; }
+  body { margin: 0; background: var(--sky); color: var(--ink); font-family: "Schibsted Grotesk", system-ui, sans-serif; }
+  :focus-visible { outline: 3px solid var(--azure); outline-offset: 4px; }
+
+  .world { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+  .stars { position: absolute; inset: 0 0 calc(100svh - var(--horizon)); opacity: var(--stars);
+    background:
+      radial-gradient(1.5px 1.5px at 12% 18%, var(--sand) 99%, transparent), radial-gradient(1px 1px at 27% 8%, var(--sand) 99%, transparent),
+      radial-gradient(1.5px 1.5px at 44% 26%, var(--sand) 99%, transparent), radial-gradient(1px 1px at 63% 12%, var(--sand) 99%, transparent),
+      radial-gradient(2px 2px at 78% 30%, var(--amber) 99%, transparent), radial-gradient(1px 1px at 88% 9%, var(--sand) 99%, transparent),
+      radial-gradient(1px 1px at 6% 44%, var(--sand) 99%, transparent), radial-gradient(1.5px 1.5px at 35% 52%, var(--sand) 99%, transparent),
+      radial-gradient(1px 1px at 55% 40%, var(--sand) 99%, transparent), radial-gradient(1.5px 1.5px at 93% 50%, var(--sand) 99%, transparent),
+      radial-gradient(1px 1px at 70% 60%, var(--sand) 99%, transparent), radial-gradient(1px 1px at 18% 66%, var(--sand) 99%, transparent); }
+  .sun { position: absolute; left: 50%; top: var(--horizon); width: clamp(64px, 12vmin, 150px); aspect-ratio: 1;
+    margin: calc(clamp(64px, 12vmin, 150px) / -2) 0 0 calc(clamp(64px, 12vmin, 150px) / -2); border-radius: 50%; background: var(--coral);
+    translate: calc(sin(var(--sun-a)) * var(--rx)) calc(cos(var(--sun-a)) * var(--ry) * -1); }
+  .sea { position: absolute; left: 0; right: 0; top: var(--horizon); bottom: 0; background: var(--sea); }
+  /* the sun path: amber dashes on the water under the sun, longer as it sinks */
+  .glint { position: absolute; top: calc(var(--horizon) + 6px); left: 50%; width: clamp(40px, 9vmin, 110px); margin-left: calc(clamp(40px, 9vmin, 110px) / -2);
+    height: calc((100svh - var(--horizon)) * (1.05 - max(cos(var(--sun-a)), 0) * .55));
+    translate: calc(sin(var(--sun-a)) * var(--rx)) 0;
+    opacity: clamp(0, cos(var(--sun-a)) * 8, 1);
+    background: repeating-linear-gradient(to bottom, var(--amber) 0 3px, transparent 3px 11px);
+    -webkit-mask: linear-gradient(to bottom, #000 20%, transparent); mask: linear-gradient(to bottom, #000 20%, transparent); }
+
+  .clock { position: fixed; top: 14px; right: 16px; z-index: 5; font: 650 15px/1 "Schibsted Grotesk", sans-serif;
+    font-variant-numeric: tabular-nums; color: var(--ink);
+    counter-reset: h round(down, calc(var(--mins) / 60), 1) m mod(var(--mins), 60); }
+  .clock::after { content: counter(h, decimal-leading-zero) ":" counter(m, decimal-leading-zero); }
+
+  main { position: relative; z-index: 1; }
+  section { min-height: 100svh; padding: 14svh clamp(16px, 6vw, 96px) 0; }
+  h2 { margin: 0; font-family: "Bricolage Grotesque", sans-serif; font-weight: 750; font-variation-settings: "wdth" 82, "opsz" 96;
+    font-size: clamp(48px, 10.5vw, 150px); line-height: .9; letter-spacing: -.02em; max-width: 9ch; color: var(--ink);
+    /* a long shadow cast away from the sun, short at noon, long at the horizon, gone at night */
+    --len: calc((1.18 - max(cos(var(--sun-a)), 0)) * .16em * clamp(0, cos(var(--sun-a)) * 8, 1));
+    --dx: calc(sin(var(--sun-a)) * -1 * var(--len));
+    --dy: calc(var(--len) * .55);
+    text-shadow:
+      calc(var(--dx) * .125) calc(var(--dy) * .125) 0 var(--shade), calc(var(--dx) * .25) calc(var(--dy) * .25) 0 var(--shade),
+      calc(var(--dx) * .375) calc(var(--dy) * .375) 0 var(--shade), calc(var(--dx) * .5) calc(var(--dy) * .5) 0 var(--shade),
+      calc(var(--dx) * .625) calc(var(--dy) * .625) 0 var(--shade), calc(var(--dx) * .75) calc(var(--dy) * .75) 0 var(--shade),
+      calc(var(--dx) * .875) calc(var(--dy) * .875) 0 var(--shade), var(--dx) var(--dy) 0 var(--shade); }
+  section p { max-width: 34ch; font-size: clamp(16px, 1.5vw, 19px); line-height: 1.5; margin: 24px 0 0; }
+
+  /* Night: letters switch on one by one. Chrome 146+ plays it as a time-based animation when the
+     heading is fully in view (scroll-TRIGGERED, not scrubbed). Elsewhere it is scrubbed by view(). */
+  .lights .c { display: inline-block; --i: 0; }
+  @keyframes on { from { opacity: .12; color: var(--sand); } 60% { color: var(--amber); } to { opacity: 1; color: var(--sand); } }
+  @supports (timeline-trigger: --t view()) {
+    .lights { timeline-trigger: --lights view() contain; }
+    .lights .c { animation: on .5s ease-out both; animation-delay: calc(var(--i) * 55ms);
+      animation-trigger: --lights play-forwards play-backwards; }
+  }
+  @supports not (timeline-trigger: --t view()) {
+    @supports (animation-timeline: view()) {
+      .lights .c { animation: on linear both; animation-timeline: view(); animation-range: entry 60% contain 30%; }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sun { translate: calc(sin(-30deg) * var(--rx)) calc(cos(-30deg) * var(--ry) * -1); }
+    .glint { translate: calc(sin(-30deg) * var(--rx)) 0; }
+    h2 { text-shadow: none; }
+    .lights .c { animation: none !important; }
+  }
+
+  .cap { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 430px; z-index: 30; background: var(--deep);
+    color: var(--sand); border-radius: 14px; padding: 10px 14px 12px; font-size: 13px; line-height: 1.45;
+    box-shadow: 0 0 0 1px rgba(251,245,234,.25), 0 10px 40px rgba(0,0,0,.25); }
+  @media (min-width: 900px) { .cap { left: auto; } }
+  .cap summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  .cap p { margin: 6px 0 4px; }
+  .cap a { color: var(--sand); }
+  .cap :focus-visible { outline-color: var(--amber); }
+  .support { font-size: 12px; opacity: .8; }
+</style>
+</head>
+<body>
+<div class="world" aria-hidden="true">
+  <div class="stars"></div>
+  <div class="sun"></div>
+  <div class="sea"></div>
+  <div class="glint"></div>
+</div>
+<div class="clock" role="img" aria-label="Clock that follows your scroll position"></div>
+<main>
+  <section><h2>Headline goes here</h2><p>The page starts at six in the morning. Scroll, and the day goes by: the sun climbs, the shadows under the type shorten, then stretch the other way.</p></section>
+  <section><h2>Second thing, at noon</h2><p>Shadows are shortest when the sun is highest. Every colour on this page is one animation on the root element, driven by the scrollbar.</p></section>
+  <section><h2>Third thing goes here</h2><p>Afternoon light. The glint on the water is the sun path from the brand: it gets longer as the sun gets lower.</p></section>
+  <section><h2>Sunset section</h2><p>The sky turns amber, the sea turns deep, and the type casts its longest shadow of the day.</p></section>
+  <section><h2 class="lights" id="night">Night time headline</h2><p>When this heading is fully in view, its letters switch on one by one. In Chrome 146 and later that is a scroll-triggered animation; in other browsers it is scrubbed by the scroll.</p></section>
+  <section style="min-height:60svh"><p>End of the day. Scroll back up to rewind it.</p></section>
+</main>
+
+<details class="cap" id="cap">
+  <summary>Sun clock: scrolling is the time of day</summary>
+  <p>Scroll to move through one day. The sun, sky, sea, the clock in the corner and the shadows cast by the headlines are all CSS, driven by the scroll position.</p>
+  <p class="support" id="support"></p>
+  <p class="support"><a href="../">Back to the lab</a></p>
+</details>
+
+<script>
+  // Only for browsers without scroll-driven animations: drive the paused animations by hand.
+  if (!CSS.supports('animation-timeline: scroll()')) {
+    const root = document.documentElement;
+    const set = () => { const max = root.scrollHeight - innerHeight; root.style.animationDelay = `${-(scrollY / Math.max(1, max)) * 0.999}s`; };
+    addEventListener('scroll', set, { passive: true }); set();
+  }
+  if (innerWidth >= 900) document.getElementById('cap').open = true;
+  // split the night heading into letters, words kept unbreakable; --i is the stagger index
+  const n = document.getElementById('night');
+  n.setAttribute('aria-label', n.textContent);
+  let k = 0;
+  n.innerHTML = n.textContent.split(' ').map(w => `<span style="white-space:nowrap" aria-hidden="true">${[...w].map(ch => `<span class="c" style="--i:${k++}">${ch}</span>`).join('')}</span>`).join(' ');
+  const s = document.getElementById('support');
+  const yes = f => f ? 'yes' : 'no';
+  s.textContent = `This browser: scroll timelines ${yes(CSS.supports('animation-timeline: scroll()'))}, scroll triggers ${yes(CSS.supports('timeline-trigger: --t view()'))}. Chrome/Edge 115+ and Safari 26+ run it natively; Firefox uses a small scroll listener.`;
+</script>
+</body>
+</html>

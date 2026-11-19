@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Loose type</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Schibsted+Grotesk:wght@400..800&display=swap" rel="stylesheet">
+<style>
+  :root { --coral:#FF6B5A; --amber:#F2A023; --deep:#0E2A47; --azure:#1F6FC5; --sand:#FBF5EA; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sand); color: var(--deep);
+    font-family: "Schibsted Grotesk", system-ui, sans-serif; }
+  :focus-visible { outline: 3px solid var(--azure); outline-offset: 4px; border-radius: 6px; }
+
+  .stage { position: fixed; inset: 0; padding: clamp(20px, 4vw, 56px); padding-bottom: 120px;
+    display: flex; flex-direction: column; gap: clamp(18px, 3.4vh, 36px); user-select: none; -webkit-user-select: none; }
+  nav { display: flex; gap: clamp(6px, 2vw, 18px); align-items: center; flex-wrap: wrap; }
+  nav .spacer { flex: 1; }
+
+  /* Every pinned element. The coral dot is its pin. */
+  .b { position: relative; display: inline-block; touch-action: none; user-select: none; -webkit-user-select: none;
+    cursor: grab; transform-origin: 50% 50%; }
+  .b.held { cursor: grabbing; z-index: 5; }
+  .b.loose { z-index: 2; }
+  .b::before { content: ""; position: absolute; left: 50%; top: -4px; width: 8px; height: 8px; margin-left: -4px;
+    border-radius: 50%; background: var(--coral); box-shadow: 0 1px 0 rgba(14,42,71,.35);
+    transition: transform .3s cubic-bezier(.175,.885,.32,1.275), opacity .2s; pointer-events: none; }
+  .b.loose::before { transform: translateY(-18px) scale(.1); opacity: 0; transition-duration: .18s; }
+  .b.settling { transition: transform .32s cubic-bezier(.175,.885,.32,1.275); }
+
+  nav a.b { color: var(--deep); text-decoration: none; font-weight: 600; padding: 8px 10px; border-radius: 999px; }
+  nav a.b:hover { background: rgba(31,111,197,.1); }
+  .pill { background: var(--deep); color: var(--sand) !important; padding: 10px 16px !important; }
+
+  h1 { margin: 0; font-family: "Bricolage Grotesque", sans-serif; font-weight: 750;
+    font-variation-settings: "wdth" 78, "opsz" 96; font-size: clamp(44px, min(9.5vw, 13vh), 136px); line-height: .92;
+    letter-spacing: -.02em; display: flex; flex-wrap: wrap; column-gap: .24em; row-gap: .06em; max-width: 15ch; }
+  h1 .b::before { top: .08em; }
+  .sub { margin: 0; max-width: 36ch; font-size: clamp(16px, 1.6vw, 20px); line-height: 1.45; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { font: inherit; font-weight: 650; border: 0; border-radius: 999px; padding: 14px 22px; }
+  .btn.primary { background: var(--coral); color: var(--deep); }
+  .btn.ghost { background: transparent; box-shadow: inset 0 0 0 2px var(--deep); color: var(--deep); }
+  .tiles { display: flex; gap: 12px; flex-wrap: wrap; }
+  .tile { width: clamp(92px, 16vw, 180px); aspect-ratio: 4/3; border-radius: 14px; padding: 12px; font-weight: 650;
+    display: flex; align-items: flex-end; font-size: 14px; }
+  .tile:nth-child(1) { background: var(--azure); color: var(--sand); }
+  .tile:nth-child(2) { background: var(--amber); color: var(--deep); }
+  .tile:nth-child(3) { background: var(--deep); color: var(--sand); }
+
+  /* Stress layer: a block of fine print where every word becomes a body */
+  .fine { display: none; font-size: 11px; line-height: 1.5; max-width: 100%; }
+  .stress .fine { display: block; }
+  .stress .tiles, .stress .sub { display: none; }
+  .fine .b::before { width: 3px; height: 3px; margin-left: -1.5px; top: -1px; }
+  .fine .b { margin-right: .3em; }
+
+  /* Caption */
+  .cap { position: fixed; left: 12px; right: 12px; bottom: 12px; max-width: 440px; z-index: 50; background: var(--deep);
+    box-shadow: 0 10px 40px rgba(14,42,71,.25);
+    color: var(--sand); border-radius: 14px; padding: 10px 14px 12px; font-size: 13px; line-height: 1.45; }
+  @media (min-width: 900px) { .cap { left: auto; } }
+  .cap summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  .cap p { margin: 6px 0 8px; }
+  .cap a { color: var(--sand); }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tools button, .tools select { font: inherit; font-size: 12px; background: rgba(251,245,234,.12); color: var(--sand);
+    border: 1px solid rgba(251,245,234,.25); border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .tools button[aria-pressed="true"] { background: var(--sand); color: var(--deep); }
+  .meter { font-variant-numeric: tabular-nums; opacity: .8; font-size: 12px; margin-left: auto; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <nav aria-label="Placeholder">
+    <a class="b" href="#">Work</a>
+    <a class="b" href="#">Studio</a>
+    <a class="b" href="#">Notes</a>
+    <span class="spacer"></span>
+    <a class="b pill" href="#">Say hello</a>
+  </nav>
+  <h1 id="headline" aria-label="Headline goes here, held up by tiny pins">
+    <span class="b">Headline</span><span class="b">goes</span><span class="b">here,</span><span class="b">held</span><span class="b">up</span><span class="b">by</span><span class="b">tiny</span><span class="b">pins.</span>
+  </h1>
+  <p class="sub b">A short paragraph sits here. Everything on this page is pinned in place, and the pins are not very strong.</p>
+  <div class="row">
+    <button class="btn primary b" type="button">Primary action</button>
+    <button class="btn ghost b" type="button">Secondary</button>
+  </div>
+  <div class="tiles">
+    <div class="tile b">Project one</div>
+    <div class="tile b">Project two</div>
+    <div class="tile b">Project three</div>
+  </div>
+  <p class="fine" id="fine"></p>
+</div>
+
+<details class="cap" id="cap">
+  <summary>Loose type: the page is only pinned on</summary>
+  <p>Pull any word, button or tile until its pin pops, then throw it. Hits knock other pieces loose. <b>Put back</b> (or R) springs everything home. Keyboard: focus a link or button and press L to unpin it. On a phone, <b>Tilt</b> steers gravity.</p>
+  <div class="tools">
+    <button type="button" id="dropAll">Drop all</button>
+    <button type="button" id="reset">Put back</button>
+    <button type="button" id="tilt" hidden>Tilt</button>
+    <button type="button" id="stressBtn" aria-pressed="false">Stress test</button>
+    <select id="stressN" aria-label="Number of fine-print bodies"><option>200</option><option selected>600</option><option>1200</option></select>
+    <span class="meter" id="meter" aria-live="off">–</span>
+  </div>
+  <p style="margin:8px 0 0;opacity:.7;font-size:12px"><a href="../">Back to the lab</a> · matter.js 0.20, works in every current browser.</p>
+</details>
+<p class="sr" aria-live="polite" id="live"></p>
+
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
+<script>
+(() => {
+  const { Engine, Bodies, Body, Composite, Constraint, Events } = Matter;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (innerWidth >= 900) document.getElementById('cap').open = true;
+  const stage = document.getElementById('stage');
+  const live = document.getElementById('live');
+  const engine = Engine.create({ enableSleeping: false });
+  engine.gravity.scale = 0.0012;
+  engine.positionIterations = 8;
+
+  let items = [];          // { el, body, home:{x,y}, loose, spring }
+  const byEl = new Map();
+  let walls = [];
+  let W = innerWidth, H = innerHeight;
+
+  const FINE_TEXT = 'The fine print goes here and it is long on purpose so that every single word becomes its own rigid body with its own pin and its own transform written to the DOM every frame which is the point of this stress test and also why nobody reads fine print'.split(' ');
+
+  function buildFine(n) {
+    const fine = document.getElementById('fine');
+    fine.textContent = '';
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement('span');
+      s.className = 'b';
+      s.textContent = FINE_TEXT[i % FINE_TEXT.length];
+      fine.appendChild(s);
+    }
+  }
+
+  function build() {
+    Composite.clear(engine.world, false);
+    items = []; byEl.clear();
+    W = innerWidth; H = innerHeight;
+    const els = [...stage.querySelectorAll('.b')].filter(el => el.offsetParent !== null);
+    for (const el of els) {
+      el.style.transform = ''; el.classList.remove('loose', 'held', 'settling');
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.top > H) continue;
+      const h = Math.max(4, r.height * (el.closest('h1') ? 0.78 : 0.94));
+      const body = Bodies.rectangle(r.left + r.width / 2, r.top + r.height / 2, r.width, h, {
+        restitution: 0.25, friction: 0.5, frictionAir: 0.012, density: 0.0016,
+        chamfer: { radius: Math.min(h / 2 - 0.5, 14) }, slop: 0.02
+      });
+      Body.setStatic(body, true); // after creation, so Matter keeps the mass to restore later
+      const it = { el, body, home: { x: body.position.x, y: body.position.y }, loose: false, spring: null };
+      body.plugin.item = it;
+      items.push(it); byEl.set(el, it);
+    }
+    Composite.add(engine.world, items.map(i => i.body));
+    const t = 400;
+    walls = [
+      Bodies.rectangle(W / 2, H + t / 2, W + 2 * t, t, { isStatic: true, friction: 0.8 }),
+      Bodies.rectangle(W / 2, -t / 2 - 60, W + 2 * t, t, { isStatic: true }),
+      Bodies.rectangle(-t / 2, H / 2, t, H * 3, { isStatic: true }),
+      Bodies.rectangle(W + t / 2, H / 2, t, H * 3, { isStatic: true })
+    ];
+    walls.forEach(w => (w.plugin.wall = true));
+    Composite.add(engine.world, walls);
+  }
+
+  function loosen(it, kick) {
+    if (it.loose) return;
+    it.loose = true; it.spring = null;
+    it.el.classList.remove('settling');
+    it.el.classList.add('loose');
+    Body.setStatic(it.body, false);
+    Body.setVelocity(it.body, kick || { x: 0, y: 0 });
+    Body.setAngularVelocity(it.body, kick ? (Math.random() - 0.5) * 0.05 : 0);
+  }
+
+  // Chain reaction: a fast loose body hitting a pinned one tears its pin.
+  const pendingLoose = new Set();
+  Events.on(engine, 'collisionStart', e => {
+    if (reduce) return;
+    for (const p of e.pairs) {
+      const a = p.bodyA, b = p.bodyB;
+      for (const [mover, hit] of [[a, b], [b, a]]) {
+        if (!mover.isStatic && hit.isStatic && hit.plugin.item && !hit.plugin.item.loose) {
+          if (mover.speed > 6) pendingLoose.add([hit.plugin.item, { x: mover.velocity.x * 0.4, y: mover.velocity.y * 0.4 }]);
+        }
+      }
+    }
+  });
+
+  // ---------- Pointer: pull until the pin pops, then drag + throw ----------
+  const TEAR = 30;
+  let drag = null; // { it, id, sx, sy, constraint, torn, moved, hist:[] }
+  stage.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.b');
+    if (!el || !byEl.has(el) || drag) return;
+    const it = byEl.get(el);
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    drag = { it, id: e.pointerId, sx: e.clientX, sy: e.clientY, constraint: null, torn: it.loose, moved: false };
+    el.classList.add('held');
+    if (it.loose) attach(e.clientX, e.clientY);
+    else if (it.spring) { it.spring = null; }
+  });
+  function attach(x, y) {
+    const b = drag.it.body;
+    drag.constraint = Constraint.create({ pointA: { x, y }, bodyB: b, pointB: { x: x - b.position.x, y: y - b.position.y },
+      stiffness: 0.12, damping: 0.08, length: 0 });
+    Composite.add(engine.world, drag.constraint);
+  }
+  stage.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    const d = Math.hypot(dx, dy);
+    if (d > 4) drag.moved = true;
+    if (!drag.torn) {
+      if (d < TEAR) {
+        // tension: the element strains against its pin
+        const k = 0.35;
+        drag.it.el.style.transform = `translate(${dx * k}px, ${dy * k}px) rotate(${dx * 0.06}deg)`;
+      } else {
+        drag.torn = true;
+        const it = drag.it;
+        Body.setPosition(it.body, { x: it.home.x + dx * 0.35, y: it.home.y + dy * 0.35 });
+        Body.setAngle(it.body, dx * 0.06 * Math.PI / 180);
+        loosen(it);
+        attach(e.clientX, e.clientY);
+        live.textContent = 'Unpinned.';
+      }
+    } else if (drag.constraint) {
+      drag.constraint.pointA = { x: e.clientX, y: e.clientY };
+    }
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const it = drag.it;
+    it.el.classList.remove('held');
+    if (drag.constraint) Composite.remove(engine.world, drag.constraint);
+    if (!drag.torn) {
+      it.el.classList.add('settling');
+      it.el.style.transform = '';
+    } else {
+      const v = it.body.velocity, s = Math.hypot(v.x, v.y), max = 38;
+      if (s > max) Body.setVelocity(it.body, { x: v.x / s * max, y: v.y / s * max });
+    }
+    if (drag.moved) { // swallow the click that follows a drag
+      const kill = ev => { ev.preventDefault(); ev.stopPropagation(); };
+      addEventListener('click', kill, { capture: true, once: true });
+      setTimeout(() => removeEventListener('click', kill, { capture: true }), 50);
+    }
+    drag = null;
+  }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('click', e => { if (e.target.closest('a[href="#"]')) e.preventDefault(); });
+
+  // ---------- Put back: damped springs home, staggered ----------
+  function putBack() {
+    let n = 0;
+    for (const it of items) {
+      if (!it.loose) continue;
+      const b = it.body;
+      let a = b.angle % (Math.PI * 2); if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2;
+      Body.setStatic(b, true);
+      it.loose = false;
+      it.spring = { x: b.position.x - it.home.x, y: b.position.y - it.home.y, a, vx: 0, vy: 0, va: 0, delay: n++ * (reduce ? 0 : 0.018) };
+    }
+    if (n) live.textContent = 'Everything is back in place.';
+  }
+  function stepSprings(dt) {
+    const k = reduce ? 400 : 170, c = reduce ? 40 : 15;
+    for (const it of items) {
+      const s = it.spring; if (!s) continue;
+      if (s.delay > 0) { s.delay -= dt; continue; }
+      for (const [p, v] of [['x', 'vx'], ['y', 'vy'], ['a', 'va']]) {
+        const f = -k * s[p] - c * s[v];
+        s[v] += f * dt; s[p] += s[v] * dt;
+      }
+      if (Math.abs(s.x) + Math.abs(s.y) < 0.3 && Math.abs(s.vx) + Math.abs(s.vy) < 2 && Math.abs(s.a) < 0.002) {
+        it.spring = null;
+        Body.setPosition(it.body, it.home); Body.setAngle(it.body, 0);
+        it.el.style.transform = ''; it.el.classList.remove('loose');
+      } else {
+        it.el.style.transform = `translate(${s.x}px, ${s.y}px) rotate(${s.a}rad)`;
+      }
+    }
+  }
+
+  // ---------- Loop: fixed-step physics, transforms written once per frame ----------
+  let last = performance.now(), acc = 0, fpsEMA = 60, lastMeter = 0;
+  const STEP = 1000 / 60;
+  const meter = document.getElementById('meter');
+  function frame(now) {
+    const dt = Math.min(64, now - last); last = now;
+    fpsEMA += ((1000 / Math.max(dt, 1)) - fpsEMA) * 0.08;
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 3) { Engine.update(engine, STEP); acc -= STEP; steps++; }
+    if (steps === 3) acc = 0;
+    for (const [it, kick] of pendingLoose) loosen(it, kick);
+    pendingLoose.clear();
+    stepSprings(dt / 1000);
+    let loose = 0;
+    for (const it of items) {
+      if (!it.loose) continue;
+      loose++;
+      const b = it.body;
+      it.el.style.transform = `translate(${b.position.x - it.home.x}px, ${b.position.y - it.home.y}px) rotate(${b.angle}rad)`;
+    }
+    if (now - lastMeter > 500) {
+      meter.textContent = `${loose}/${items.length} loose, ${Math.round(fpsEMA)} fps`;
+      lastMeter = now;
+      window.__lab = { fps: fpsEMA, loose, total: items.length };
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Controls ----------
+  document.getElementById('dropAll').onclick = () => {
+    items.forEach((it, i) => setTimeout(() => loosen(it, { x: (Math.random() - 0.5) * 4, y: -Math.random() * 3 }), reduce ? 0 : i * 6));
+    live.textContent = 'All pins removed.';
+  };
+  document.getElementById('reset').onclick = putBack;
+  addEventListener('keydown', e => {
+    if (e.target.closest('select')) return;
+    if (e.key === 'r' || e.key === 'R' || e.key === 'Escape') putBack();
+    if ((e.key === 'l' || e.key === 'L') && document.activeElement && byEl.has(document.activeElement)) {
+      loosen(byEl.get(document.activeElement), { x: (Math.random() - 0.5) * 6, y: -6 });
+      live.textContent = 'Unpinned.';
+    }
+  });
+  const stressBtn = document.getElementById('stressBtn');
+  const stressN = document.getElementById('stressN');
+  function setStress(on) {
+    stressBtn.setAttribute('aria-pressed', on);
+    document.body.classList.toggle('stress', on);
+    buildFine(on ? +stressN.value : 0);
+    requestAnimationFrame(build);
+  }
+  stressBtn.onclick = () => setStress(stressBtn.getAttribute('aria-pressed') !== 'true');
+  stressN.onchange = () => { if (stressBtn.getAttribute('aria-pressed') === 'true') setStress(true); };
+
+  // Tilt: gravity follows the phone (iOS needs a permission tap)
+  const tiltBtn = document.getElementById('tilt');
+  if ('DeviceOrientationEvent' in window && matchMedia('(pointer: coarse)').matches) {
+    tiltBtn.hidden = false;
+    tiltBtn.onclick = async () => {
+      try { if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+        if (await DeviceOrientationEvent.requestPermission() !== 'granted') return; } } catch { return; }
+      tiltBtn.setAttribute('aria-pressed', 'true');
+      addEventListener('deviceorientation', ev => {
+        if (ev.beta == null) return;
+        const ang = (screen.orientation && screen.orientation.angle) || 0;
+        let gx = Math.sin((ev.gamma || 0) * Math.PI / 180), gy = Math.sin((ev.beta || 0) * Math.PI / 180);
+        const r = -ang * Math.PI / 180;
+        engine.gravity.x = gx * Math.cos(r) - gy * Math.sin(r);
+        engine.gravity.y = gx * Math.sin(r) + gy * Math.cos(r);
+      });
+    };
+  }
+
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(build, 150); });
+  window.__labItems = () => items; window.__labDropAll = () => document.getElementById('dropAll').click();
+  window.__labStress = n => { stressN.value = String(n); setStress(true); };
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { build(); requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>
