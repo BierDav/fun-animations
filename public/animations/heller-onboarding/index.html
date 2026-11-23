@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Heller onboarding</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zalando+Sans:wdth,wght@75..125,200..900&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=tanker@400&display=swap" rel="stylesheet">
+<style>
+  /* Heller's own tokens (packages/ds tokens + brand.ts). Dark paper for the
+     onboarding, light paper for the app the user lands in. */
+  :root {
+    --sunrise: #F29B30; --ember: #C8641A; --morning: #FFF6E6; --dusk: #22201C;
+    --d-paper: #15140f; --d-paper2: #1c1b16; --d-chrome: #0e0d0a; --d-fill: #24221d;
+    --d-ink: #efebe1; --d-ink2: #c6c0b2; --d-ink3: #b0aa9d; --d-ink4: #5d584e;
+    --d-rule: #2e2c25; --d-rule2: #3b3830;
+    --l-paper: #f6f3ec; --l-paper2: #efeadf; --l-sheet: #fffdf8; --l-chrome: #ece7dc;
+    --l-ink: #1b1915; --l-ink2: #4a463e; --l-ink3: #5b564a; --l-ink4: #b4ad9f; --l-rule: #e2dccf;
+    --display: "Tanker", Impact, "Arial Narrow", sans-serif;
+    --sans: "Zalando Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+    --spring: cubic-bezier(.16, 1, .3, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--d-chrome); color: var(--d-ink); font: 400 15px/1.45 var(--sans);
+    overflow: hidden; -webkit-font-smoothing: antialiased;
+  }
+  /* The night lies over the app; the exits make it transparent where it gives way. */
+  canvas.sky { position: fixed; inset: 0; z-index: 2; width: 100%; height: 100%; display: block; pointer-events: none; }
+  canvas.flat { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  /* ── The onboarding card ── */
+  .card {
+    position: fixed; z-index: 2; left: clamp(20px, 5vw, 72px); top: 50%;
+    width: 392px; max-height: calc(100svh - 40px); overflow: auto;
+    translate: 0 -50%; padding: 28px 28px 24px;
+    background: color-mix(in srgb, var(--d-paper) 66%, transparent);
+    backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    border: 1px solid color-mix(in srgb, var(--d-ink) 9%, transparent); border-radius: 18px;
+    box-shadow: 0 30px 80px -30px rgb(0 0 0 / .7);
+    transition: opacity .7s var(--ease), translate .9s var(--ease), filter .7s var(--ease);
+    scrollbar-width: none;
+  }
+  .card::-webkit-scrollbar { display: none; }
+  .card.gone { opacity: 0; translate: 0 calc(-50% + 28px); filter: blur(6px); pointer-events: none; }
+  @media (max-width: 899px) {
+    .card { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; translate: none; max-height: 60svh; padding: 22px 20px 20px; }
+    .card.gone { translate: 0 28px; }
+  }
+
+  /* Progress: the mark's three ledger lines, each shorter than the last. */
+  .progress { display: flex; align-items: center; gap: 5px; height: 4px; margin: 0 0 26px; }
+  .progress i { height: 4px; border-radius: 2px; background: var(--d-rule2); transition: background .5s var(--ease); }
+  .progress i:nth-child(1) { width: 30px; }
+  .progress i:nth-child(2) { width: 22px; }
+  .progress i:nth-child(3) { width: 14px; }
+  .progress i.on, .progress i.done { background: var(--d-ink); }
+  .progress.hide { visibility: hidden; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .step { display: none; }
+  .step.on { display: block; animation: stepIn .55s var(--ease) both; }
+  @keyframes stepIn { from { opacity: 0; transform: translateY(10px); } }
+  .step > * + * { margin-top: 16px; }
+
+  h1 { margin: 0; font: 400 34px/1 var(--display); letter-spacing: .015em; text-transform: uppercase; color: var(--d-ink); }
+  .lede { margin: 10px 0 0; color: var(--d-ink2); }
+  .brandrow { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+  .brandrow .tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--d-ink); color: var(--d-paper); }
+  .brandrow .tile svg { width: 30px; height: 30px; }
+  .brandrow .word { height: 21px; width: auto; color: var(--d-ink); }
+
+  .methods { display: grid; gap: 6px; border: 0; margin: 18px 0 0; padding: 0; }
+  .methods label { display: grid; grid-template-columns: 18px 1fr; gap: 2px 10px; padding: 10px 12px; border-radius: 10px; background: var(--d-fill); border: 1px solid transparent; cursor: pointer; transition: border-color .2s, background .2s; }
+  .methods label:has(input:checked) { border-color: var(--d-ink3); background: #2a2823; }
+  .methods input { grid-row: span 2; margin: 3px 0 0; accent-color: var(--d-ink); }
+  .methods b { font-weight: 550; }
+  .methods small { color: var(--d-ink3); font-size: 12.5px; line-height: 1.35; }
+
+  .field { display: grid; gap: 6px; }
+  .field > span { font-weight: 500; font-size: 13px; color: var(--d-ink2); }
+  .field small { color: var(--d-ink3); font-size: 12.5px; }
+  input[type=text] {
+    height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--d-rule2);
+    background: var(--d-fill); color: var(--d-ink); font: inherit; outline: none; transition: border-color .2s, box-shadow .2s;
+  }
+  input[type=text]::placeholder { color: #736e63; }
+  input[type=text]:focus { border-color: var(--d-ink3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--d-ink) 10%, transparent); }
+  .select { display: flex; align-items: center; height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--d-rule2); background: var(--d-fill); color: var(--d-ink); }
+  .select em { font-style: normal; color: var(--d-ink3); margin-left: 6px; }
+  .select::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--d-ink3); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; }
+
+  .actions { display: grid; gap: 8px; margin-top: 22px !important; }
+  button { font: inherit; cursor: pointer; }
+  .primary {
+    height: 46px; border: 0; border-radius: 12px; background: var(--d-ink); color: var(--d-paper);
+    font-weight: 600; font-size: 15px; transition: transform .15s, opacity .2s, background .2s;
+  }
+  .primary:hover:not(:disabled) { background: #fff; }
+  .primary:active:not(:disabled) { transform: scale(.985); }
+  .primary:disabled { opacity: .38; cursor: default; }
+  .primary:focus-visible, .ghost:focus-visible { outline: 2px solid var(--d-ink); outline-offset: 3px; }
+  .methods label:has(input:focus-visible) { outline: 2px solid var(--d-ink3); outline-offset: 2px; }
+  .check input:focus-visible { outline: 2px solid var(--d-ink3); outline-offset: 2px; }
+  .ghost { height: 36px; border: 0; background: none; color: var(--d-ink3); font-size: 14px; border-radius: 10px; }
+  .ghost:hover { color: var(--d-ink); background: color-mix(in srgb, var(--d-ink) 6%, transparent); }
+  .wait { text-align: center; color: var(--d-ink3); font-size: 12.5px; min-height: 1.4em; margin: 0 !important; }
+
+  .callout { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--sunrise) 10%, var(--d-paper)); border: 1px solid color-mix(in srgb, var(--sunrise) 22%, transparent); color: var(--d-ink2); font-size: 13.5px; }
+  .callout svg { width: 18px; height: 18px; color: var(--sunrise); margin-top: 1px; }
+  .words { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; font: 13px/1.5 var(--mono); color: var(--d-ink); counter-reset: w; }
+  .words li { counter-increment: w; white-space: nowrap; opacity: 0; }
+  .words li::before { content: counter(w, decimal-leading-zero) "."; color: var(--d-ink4); margin-right: 6px; }
+  .step.on .words li { animation: wordIn .45s var(--ease) both; animation-delay: calc(var(--i) * 80ms + 250ms); }
+  @keyframes wordIn { from { opacity: 0; filter: blur(4px); transform: translateY(4px); } to { opacity: 1; } }
+  .check { display: flex; gap: 10px; align-items: center; cursor: pointer; color: var(--d-ink2); font-size: 14px; }
+  .check input { width: 17px; height: 17px; accent-color: var(--d-ink); margin: 0; }
+
+  .switch { display: flex; align-items: center; gap: 12px; cursor: pointer; color: var(--d-ink2); }
+  .switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch .track { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--d-rule2); transition: background .2s; flex: none; }
+  .switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--d-ink3); transition: translate .25s var(--spring), background .2s; }
+  .switch input:checked + .track { background: var(--d-ink); }
+  .switch input:checked + .track::after { translate: 16px 0; background: var(--d-paper); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--d-ink3); outline-offset: 2px; }
+
+  /* ── Opening: the splash's one status line along the bottom edge ── */
+  .status { position: fixed; z-index: 2; left: 0; right: 0; bottom: 30px; height: 22px; display: grid; justify-items: center; pointer-events: none; color: var(--d-ink3); font-size: 14px; }
+  .status span { grid-area: 1 / 1; white-space: nowrap; animation: statusIn .45s var(--ease) both; }
+  .status span.out { animation: statusOut .4s var(--ease) both; }
+  @keyframes statusIn { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes statusOut { to { opacity: 0; transform: translateY(-8px); } }
+
+
+  /* ── The app, after the sun: Heller's Today page, in day paper ── */
+  :root { --a-chrome: var(--l-chrome); --a-paper: var(--l-paper); --a-ink: var(--l-ink); --a-ink2: var(--l-ink2); --a-ink3: var(--l-ink3); --a-ink4: var(--l-ink4); --a-rule: var(--l-rule); }
+  :root[data-theme=dark] { --a-chrome: var(--d-chrome); --a-paper: var(--d-paper); --a-ink: var(--d-ink); --a-ink2: var(--d-ink2); --a-ink3: var(--d-ink3); --a-ink4: var(--d-ink4); --a-rule: var(--d-rule); }
+  /* The app lies under the night and is uncovered by the exit, not faded in; it only fades
+     when it leaves, for a replay. */
+  .app {
+    position: fixed; inset: 0; z-index: 1; display: grid; grid-template-columns: 232px 1fr;
+    background: var(--a-chrome); color: var(--a-ink); font-size: 14px;
+    opacity: 0; visibility: hidden; transition: opacity .45s var(--ease), visibility 0s .45s;
+  }
+  .app.in { opacity: 1; visibility: visible; transition: none; }
+  .app :focus-visible { outline: 2px solid var(--a-ink); outline-offset: 3px; }
+  .side { padding: 14px 10px; overflow: auto; }
+  .ws { display: flex; align-items: center; gap: 10px; padding: 6px 8px 16px; }
+  .ws .tile { width: 32px; height: 32px; border-radius: 9px; background: var(--a-ink); color: var(--a-paper); display: grid; place-items: center; flex: none; }
+  .ws .tile svg { width: 22px; height: 22px; }
+  .ws b { display: block; font-weight: 600; font-size: 14px; line-height: 1.25; }
+  .ws small { color: var(--a-ink3); font-size: 12.5px; }
+  .nav a { display: flex; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--a-ink2); }
+  .nav a.on { background: color-mix(in srgb, var(--a-ink) 7%, transparent); color: var(--a-ink); font-weight: 550; }
+  .nav a em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--a-ink3); }
+  .nav h6 { margin: 18px 10px 4px; font: 600 12.5px/1.2 var(--sans); color: var(--a-ink3); }
+  .window { position: relative; margin: 8px 8px 8px 0; overflow: auto; background: var(--a-paper); border-radius: 14px;
+    box-shadow: 0 1px 0 var(--a-rule); padding: clamp(32px, 7vh, 88px) clamp(24px, 6vw, 88px) 96px; }
+  .window h2 { margin: 0; max-width: 13ch; font: 400 clamp(46px, 6.6vw, 84px)/.9 var(--display); letter-spacing: .01em; text-transform: uppercase; }
+  .lead { margin: 26px 0 0; max-width: 32ch; font: 400 clamp(19px, 1.9vw, 23px)/1.42 var(--sans); color: var(--a-ink2); }
+  .open { margin-top: 24px; height: 42px; padding: 0 18px; border: 0; border-radius: 11px; background: var(--a-ink); color: var(--a-paper); font-weight: 600; }
+  .open[hidden] { display: none; }
+  .figs { display: flex; flex-wrap: wrap; gap: 20px 64px; margin: 64px 0 0; padding: 18px 0 0; border-top: 1px solid var(--a-rule); max-width: 760px; }
+  .figs dt { font-size: 13px; color: var(--a-ink3); }
+  .figs dd { margin: 6px 0 0; font: 600 27px/1.1 var(--sans); letter-spacing: -.01em; }
+  @media (max-width: 760px) { .app { grid-template-columns: 1fr; } .side { display: none; } .window { margin: 8px; } }
+
+  /* Prototype controls, top right: quiet, and in the colours of whatever is under them. */
+  .controls { position: fixed; z-index: 5; top: 14px; right: 14px; display: flex; gap: 4px; --c: var(--d-ink3); --c-hi: var(--d-ink); }
+  :root[data-theme=light] body.app-on .controls { --c: var(--l-ink3); --c-hi: var(--l-ink); }
+  .controls button { height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--c); font-size: 13px; transition: color .2s, background .2s; }
+  .controls button:hover { color: var(--c-hi); background: color-mix(in srgb, var(--c-hi) 7%, transparent); }
+  .controls button:focus-visible { outline: 2px solid var(--c-hi); outline-offset: 2px; }
+  .controls button[hidden] { display: none; }
+  .exits { display: flex; align-items: center; gap: 2px; margin-right: 10px; padding-right: 10px; border-right: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+  .exits span { font-size: 13px; color: var(--c); margin-right: 6px; }
+  .controls .exits button[aria-pressed=true] { color: var(--c-hi); background: color-mix(in srgb, var(--c-hi) 10%, transparent); }
+  @media (max-width: 899px) { .controls { flex-wrap: wrap; justify-content: flex-end; left: 14px; } .exits { margin-right: 0; padding-right: 0; border-right: 0; } }
+</style>
+</head>
+<body>
+<canvas class="sky" id="sky" aria-hidden="true"></canvas>
+
+<form class="card" id="card" autocomplete="off" novalidate>
+  <div class="progress hide" id="progress"><i></i><i></i><i></i><span class="sr" id="progressLabel"></span></div>
+
+  <!-- 0 · Welcome: the empty state of the Workspaces page -->
+  <section class="step" data-step="0">
+    <div class="brandrow"><span class="tile"><svg viewBox="6 10 52 50" aria-hidden="true"><path fill="currentColor" d="M14 30A18 18 0 0 1 50 30Z"/><path fill="currentColor" d="M8.5 35H55.5a2.5 2.5 0 0 1 0 5H8.5a2.5 2.5 0 0 1 0-5ZM15.5 44H48.5a2.5 2.5 0 0 1 0 5H15.5a2.5 2.5 0 0 1 0-5ZM22.5 53H41.5a2.5 2.5 0 0 1 0 5H22.5a2.5 2.5 0 0 1 0-5Z"/></svg></span><svg class="word" viewBox="57.5 -723 2458 733.5" role="img" aria-label="Heller"><path fill="currentColor" d="M382.5 0V-276.8Q382.5 -320 355.5 -347.1Q328.5 -374.2 286.4 -374.2Q257.8 -374.2 235.8 -362Q213.8 -349.8 201.4 -327.6Q189 -305.5 189 -276.8L137.8 -303.2Q137.8 -359.5 161.9 -402.1Q186 -444.8 228.7 -468.9Q271.3 -493 326 -493Q381.2 -493 423.8 -469.1Q466.2 -445.2 490.1 -403.2Q514 -361.2 514 -306V0ZM57.5 0V-723H189V0ZM840.8 10.5Q765.2 10.5 705.9 -22Q646.5 -54.5 612.2 -111.9Q578 -169.2 578 -241.5Q578 -313.5 611.6 -370.4Q645.2 -427.2 703.1 -460.4Q761 -493.5 832.2 -493.5Q901.8 -493.5 955.1 -462.4Q1008.5 -431.2 1039 -376.8Q1069.5 -322.2 1069.5 -252.5Q1069.5 -239.8 1068 -226.2Q1066.5 -212.8 1063 -196L656.5 -195.2V-292.8L1002 -293.5L948.5 -253.2Q947 -296.2 933.4 -325.1Q919.8 -354 894.4 -369.2Q869 -384.5 831.8 -384.5Q792.8 -384.5 764 -367.2Q735.2 -350 719.6 -318.6Q704 -287.2 704 -243.5Q704 -199.5 720.6 -167.1Q737.2 -134.8 768 -117.4Q798.8 -100 840 -100Q876.5 -100 906.8 -112.6Q937 -125.2 959 -150.2L1036 -72.8Q1000.5 -31.5 950 -10.5Q899.5 10.5 840.8 10.5ZM1140.5 0V-723H1272V0ZM1377.5 0V-723H1509V0ZM1845.8 10.5Q1770.2 10.5 1710.9 -22Q1651.5 -54.5 1617.2 -111.9Q1583 -169.2 1583 -241.5Q1583 -313.5 1616.6 -370.4Q1650.2 -427.2 1708.1 -460.4Q1766 -493.5 1837.2 -493.5Q1906.8 -493.5 1960.1 -462.4Q2013.5 -431.2 2044 -376.8Q2074.5 -322.2 2074.5 -252.5Q2074.5 -239.8 2073 -226.2Q2071.5 -212.8 2068 -196L1661.5 -195.2V-292.8L2007 -293.5L1953.5 -253.2Q1952 -296.2 1938.4 -325.1Q1924.8 -354 1899.4 -369.2Q1874 -384.5 1836.8 -384.5Q1797.8 -384.5 1769 -367.2Q1740.2 -350 1724.6 -318.6Q1709 -287.2 1709 -243.5Q1709 -199.5 1725.6 -167.1Q1742.2 -134.8 1773 -117.4Q1803.8 -100 1845 -100Q1881.5 -100 1911.8 -112.6Q1942 -125.2 1964 -150.2L2041 -72.8Q2005.5 -31.5 1955 -10.5Q1904.5 10.5 1845.8 10.5ZM2145.5 0V-483H2277V0ZM2277 -266.8 2225.8 -301.2Q2235.2 -389.5 2278.2 -441.2Q2321.2 -493 2401.8 -493Q2437.2 -493 2465.1 -481.2Q2493 -469.5 2515.5 -444L2434 -349.5Q2422.5 -362 2407.1 -367.9Q2391.7 -373.8 2371.5 -373.8Q2329.5 -373.8 2303.2 -347.6Q2277 -321.4 2277 -266.8Z"/></svg></div>
+    <h1>Set up your identity</h1>
+    <p class="lede">An identity holds your workspaces and finds them again on your other devices. Create one with a passkey, or sign in with one you already use.</p>
+    <div class="actions"><button class="primary" type="submit">Get started</button></div>
+  </section>
+
+  <!-- 1 · Add an identity -->
+  <section class="step" data-step="1">
+    <h1>Add an identity</h1>
+    <p class="lede">The identity owns the workspace. Its passkey finds the workspace on your other devices.</p>
+    <fieldset class="methods">
+      <label><input type="radio" name="method" checked><b>New identity</b><small>Make a passkey for it. Your browser or password manager keeps it and brings it to your other devices.</small></label>
+      <label><input type="radio" name="method"><b>Sign in with a passkey</b><small>Use the passkey of an identity you already have on another device.</small></label>
+    </fieldset>
+    <label class="field"><span>Name</span><input type="text" id="idName" placeholder="Personal" maxlength="28"><small>Shown on all your devices.</small></label>
+    <div class="actions">
+      <button class="primary" type="submit" id="idBtn">Create identity</button>
+      <p class="wait" id="idWait"></p>
+      <button class="ghost" type="button" data-back>Back</button>
+    </div>
+  </section>
+
+  <!-- 2 · Recovery phrase -->
+  <section class="step" data-step="2">
+    <h1>Recovery phrase of <span data-name>Personal</span></h1>
+    <div class="callout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z"/></svg><span>These 24 words recover your Heller identity and unlock its private workspace list. Anyone who has them can act as you. Keep them offline or in a password manager.</span></div>
+    <ol class="words" id="words"></ol>
+    <label class="check"><input type="checkbox" id="saved"> I saved this identity’s recovery phrase</label>
+    <div class="actions">
+      <button class="primary" type="submit" id="savedBtn" disabled>Continue</button>
+      <button class="ghost" type="button" data-back>Back</button>
+    </div>
+  </section>
+
+  <!-- 3 · Create a workspace -->
+  <section class="step" data-step="3">
+    <h1>Create a workspace</h1>
+    <p class="lede">Your identity owns these books. Its passkey finds them on your other devices.</p>
+    <div class="field"><span>Identity</span><div class="select"><span data-name>Personal</span><em>· 3f9a1c07</em></div></div>
+    <label class="field"><span>Name</span><input type="text" id="wsName" placeholder="Studio Kallisto" maxlength="32"></label>
+    <label class="switch"><input type="checkbox" id="demo" checked><span class="track"></span>Fill it with demo data</label>
+    <div class="actions">
+      <button class="primary" type="submit">Create workspace</button>
+      <button class="ghost" type="button" data-back>Back</button>
+    </div>
+  </section>
+</form>
+
+<div class="status" id="status" aria-live="polite"></div>
+<div class="controls">
+  <div class="exits" role="group" aria-labelledby="exitLabel"><span id="exitLabel">Exit</span><button type="button" data-exit>Eyelid</button><button type="button" data-exit>Fold in</button><button type="button" data-exit>Planet</button><button type="button" data-exit>Ripples</button></div>
+  <button type="button" id="launchBtn">Play launch screen</button><button type="button" id="replay" hidden>Replay onboarding</button>
+</div>
+
+<div class="app" id="app" aria-hidden="true">
+  <aside class="side">
+    <div class="ws"><span class="tile"><svg viewBox="6 10 52 50" aria-hidden="true"><path fill="currentColor" d="M14 30A18 18 0 0 1 50 30Z"/><path fill="currentColor" d="M8.5 35H55.5a2.5 2.5 0 0 1 0 5H8.5a2.5 2.5 0 0 1 0-5ZM15.5 44H48.5a2.5 2.5 0 0 1 0 5H15.5a2.5 2.5 0 0 1 0-5ZM22.5 53H41.5a2.5 2.5 0 0 1 0 5H22.5a2.5 2.5 0 0 1 0-5Z"/></svg></span><div><b data-ws>Studio Kallisto</b><small data-name>Personal</small></div></div>
+    <nav class="nav" aria-label="Workspace">
+      <a class="on" aria-current="page">Today</a>
+      <a>Inbox<em data-demo="3"></em></a>
+      <a>Drafts</a>
+      <h6>Sales</h6>
+      <a>Invoices</a>
+      <a>Contacts</a>
+      <h6>Purchases</h6>
+      <a>Bills</a>
+      <h6>Banking</h6>
+      <a>Transactions</a>
+      <a>Bank accounts</a>
+      <h6>Accounting</h6>
+      <a>Journal</a>
+      <a>Ledger accounts</a>
+    </nav>
+  </aside>
+  <main class="window">
+    <h2 id="greeting">Good morning.</h2>
+    <p class="lead" data-demo="3 things need a decision and 2 customers are late paying € 4,280.00.">Your books are balanced and every bank line is accounted for. Nothing needs you.</p>
+    <button class="open" type="button" data-demo-only>Open inbox</button>
+    <dl class="figs">
+      <div><dt>Cash in the bank</dt><dd data-demo="€ 12,940.18">€ 0.00</dd></div>
+      <div><dt>Owed to you</dt><dd data-demo="€ 4,280.00">€ 0.00</dd></div>
+      <div><dt>VAT for November</dt><dd data-demo="€ 1,126.40">€ 0.00</dd></div>
+    </dl>
+  </main>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+// ───────────────────────────── helpers ─────────────────────────────
+const $ = (s) => document.querySelector(s);
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+const easeIn = (t) => t * t * t;
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const span = (f, a, b) => clamp01((f - a) / (b - a));
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const params = new URLSearchParams(location.search);
+
+// ───────────────────────────── scene state ─────────────────────────────
+// Every value the scene draws from. The steps set targets (T) and the draft
+// values walk to them at a constant speed, so lines look drawn rather than
+// faded. The finale writes its values straight from a timeline.
+const ZERO = { grid: 0, horizon: 0, sun: 0, owner: 0, ticks: 0, hatch: 0, ledger: 0,
+  draft: 1, closing: 0, deploy: 0, glow: 0, ledgerLit: 0, w0: 0, w1: 0, w2: 0, l0: 0, l1: 0, l2: 0, exit: 0 };
+const S = { ...ZERO };
+const T = { ...ZERO };
+const SPEED = { grid: 0.8, horizon: 0.6, sun: 0.42, owner: 2.5, ticks: 12, hatch: 0.75, ledger: 0.7 };
+
+let step = 0;
+let mode = null;          // "finale" (after onboarding) or "launch" (the launch screen alone)
+let runAt = 0;            // performance.now() when it started
+let frozenF = null;       // ?finale=6.5&freeze or ?launch=5&freeze holds the timeline still
+let runEnded = false;
+let appShown = false;
+
+// The app follows the system theme, as Heller does (?theme=dark|light to force one).
+const dark = params.get("theme") ? params.get("theme") === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+document.documentElement.dataset.theme = dark ? "dark" : "light";
+let statusIdx = -1;
+
+const names = {
+  id: () => $("#idName").value.trim() || "Personal",
+  ws: () => $("#wsName").value.trim() || "Studio Kallisto",
+};
+
+// ───────────────────────────── layout ─────────────────────────────
+// The world: a planet's limb (one big circle) whose crest sits low on the
+// screen, the way the Anthropic hero draws its arc. The sun sits on it.
+let W = 0, H = 0, DPR = 1, L = null;
+function layout() {
+  W = innerWidth; H = innerHeight;
+  DPR = Math.min(2, devicePixelRatio || 1);
+  const wide = W >= 900;
+  const m = Math.min(W, H);
+  const sunR = Math.max(52, Math.min(150, m * (wide ? 0.135 : 0.15)));
+  // On a phone the card takes the bottom; the launch screen has no card, so its horizon sits lower.
+  const crest = wide ? H * 0.66 : H * (mode === "launch" ? 0.52 : 0.34);
+  const sag = Math.min(0.075 * W, 0.16 * H);
+  const R = (W * W) / 4 / (2 * sag) + sag / 2;
+  const cardRight = wide ? Math.min(W * 0.05, 72) + 392 : 0;
+  let sunX = wide ? Math.max(W / 2, cardRight + sunR * 2.1) : W / 2;
+  sunX = Math.min(sunX, W - sunR * 2.4);
+  L = { wide, sunR, crest, sag, R, sunX };
+  for (const c of [sky, flat]) {
+    if (!c) continue;
+    c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
+  }
+  draftKey = "";
+}
+const yAtArc = (x, sag) => {
+  if (sag < 0.5) return L.crest;
+  const R = (W * W) / 4 / (2 * sag) + sag / 2;
+  return L.crest + R - Math.sqrt(Math.max(0, R * R - (x - W / 2) ** 2));
+};
+const tiltAt = (x, sag) => (sag < 0.5 ? 0 : Math.asin(Math.max(-1, Math.min(1, (x - W / 2) / ((W * W) / 4 / (2 * sag) + sag / 2)))));
+
+// ───────────────────────────── the draft (2D) ─────────────────────────────
+// A construction drawing of the logo "Morgen": horizon, compass-drawn sun,
+// 24 rays (one per recovery word), hatching, the three ledger lines and a
+// title block. WebGL reads it as a texture and stipples it into the grain.
+const draft = document.createElement("canvas");
+const dctx = draft.getContext("2d");
+let draftKey = "";
+const INK = "rgba(239,235,225,0.9)", FAINT = "rgba(239,235,225,0.4)", NOTE = "rgba(239,235,225,0.78)";
+const RULE = "rgba(239,235,225,0.085)", CLOSE = "#F29B30";
+// Margin notes: Heller's own sans at its narrowest width, like pencil in a ledger's margin.
+const noteFont = (size, weight = 450) => `${weight} ${size}px "Zalando Sans", ui-sans-serif, system-ui, sans-serif`;
+const setNote = (c, size, weight) => { c.font = noteFont(size, weight); if ("fontStretch" in c) c.fontStretch = "extra-condensed"; };
+const ROW = 28; // the ruling's pitch; the horizon is one of its lines
+
+function roundRect(c, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.arcTo(x + w, y, x + w, y + r, r);
+  c.lineTo(x + w, y + h - r); c.arcTo(x + w, y + h, x + w - r, y + h, r);
+  c.lineTo(x + r, y + h); c.arcTo(x, y + h, x, y + h - r, r);
+  c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r); c.closePath();
+}
+
+function drawDraft() {
+  const key = [W, H, step, S.grid, S.horizon, S.sun, S.owner, S.ticks, S.hatch, S.ledger, S.closing, S.deploy, names.id(), names.ws()]
+    .map((v) => (typeof v === "number" ? v.toFixed(3) : v)).join("|");
+  if (key === draftKey) return false;
+  draftKey = key;
+  if (draft.width !== Math.round(W * DPR)) { draft.width = Math.round(W * DPR); draft.height = Math.round(H * DPR); }
+  const c = dctx;
+  c.setTransform(DPR, 0, 0, DPR, 0, 0);
+  c.clearRect(0, 0, W, H);
+  c.lineCap = "round"; c.textBaseline = "alphabetic"; c.textAlign = "start";
+
+  const bend = easeInOut(S.deploy);
+  const sag = L.sag * bend;
+  const yAt = (x) => yAtArc(x, sag);
+  const tilt = tiltAt(L.sunX, sag);
+  const r = L.sunR, cx = L.sunX, hy = yAt(cx);
+  const sink = easeInOut(span(S.deploy, 0.15, 1)) * r * 1.35;
+  const cy = hy + sink;
+
+  // The page: ledger ruling, drawn row by row from the top, the way a book is ruled.
+  // It is the first thing to go when the drawing becomes real.
+  const paper = S.grid * (1 - span(S.deploy, 0, 0.45));
+  if (paper > 0) {
+    c.strokeStyle = RULE; c.lineWidth = 1;
+    const first = L.crest - Math.floor(L.crest / ROW) * ROW;
+    const rows = Math.ceil(H / ROW);
+    c.beginPath();
+    for (let i = 0; i < rows; i++) {
+      const y = Math.round(first + i * ROW) + 0.5;
+      const p = clamp01(paper * 1.45 - i * (0.42 / rows));
+      if (p <= 0) continue;
+      c.moveTo(0, y); c.lineTo(W * ease(p), y);
+    }
+    c.stroke();
+  }
+
+  // The horizon: the one ruled line drawn in pencil. On deploy it bends into the real limb.
+  if (S.horizon > 0) {
+    const p = ease(S.horizon), x0 = cx - p * (cx + 10), x1 = cx + p * (W - cx + 10);
+    c.strokeStyle = INK; c.lineWidth = 1.4;
+    c.beginPath();
+    for (let x = x0, first = true; x <= x1 + 6; x += 6, first = false) { const xx = Math.min(x, x1); first ? c.moveTo(xx, yAt(xx)) : c.lineTo(xx, yAt(xx)); }
+    c.stroke();
+  }
+
+  // Closing the entry: a double underline in sunrise, drawn out from the sun.
+  if (S.closing > 0) {
+    const p = ease(S.closing), x0 = cx - p * (cx + 10), x1 = cx + p * (W - cx + 10);
+    c.strokeStyle = CLOSE; c.lineWidth = 1.6;
+    for (const off of [5, 9]) {
+      c.beginPath();
+      for (let x = x0, first = true; x <= x1 + 6; x += 6, first = false) { const xx = Math.min(x, x1); first ? c.moveTo(xx, yAt(xx) + off) : c.lineTo(xx, yAt(xx) + off); }
+      c.stroke();
+    }
+  }
+
+  // Everything that belongs to the sun is clipped to the sky, so on deploy it
+  // sinks below the horizon: real now, but not visible yet.
+  c.save();
+  if (sink > 0.5) {
+    c.beginPath(); c.moveTo(0, -10); c.lineTo(W, -10);
+    for (let x = W; x >= -8; x -= 8) c.lineTo(x, yAt(x));
+    c.closePath(); c.clip();
+  }
+
+  if (S.sun > 0) {
+    const s = S.sun, up = Math.min(1, s * 2);
+    // Upper half: the mark's half-disc, swept like a compass.
+    c.strokeStyle = INK; c.lineWidth = 1.6;
+    c.beginPath(); c.arc(cx, cy, r, Math.PI, Math.PI + up * Math.PI); c.stroke();
+    // Lower half: dashed, the circle's construction below the line.
+    if (s > 0.5) {
+      c.strokeStyle = FAINT; c.lineWidth = 1; c.setLineDash([3, 5]);
+      c.beginPath(); c.arc(cx, cy, r, 0, (s - 0.5) * 2 * Math.PI); c.stroke(); c.setLineDash([]);
+    }
+    // Compass arm while it draws, and the point it turns on.
+    if (s < 1) {
+      const a = s <= 0.5 ? Math.PI + up * Math.PI : (s - 0.5) * 2 * Math.PI;
+      const ex = cx + Math.cos(a) * r, ey = cy + Math.sin(a) * r;
+      c.strokeStyle = FAINT; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(cx, cy); c.lineTo(ex, ey); c.stroke();
+      c.fillStyle = INK; c.beginPath(); c.arc(ex, ey, 2.4, 0, Math.PI * 2); c.fill();
+    }
+    c.fillStyle = INK; c.beginPath(); c.arc(cx, cy, 1.8, 0, Math.PI * 2); c.fill();
+  }
+
+  // The owner, written in the margin as it is typed.
+  if (S.owner > 0 && S.sun > 0.3) {
+    c.globalAlpha = S.owner * span(S.sun, 0.3, 0.6);
+    // Signed beside the sun, on whichever side has room.
+    setNote(c, 20, 500);
+    const text = names.id(), tw = c.measureText(text).width;
+    const right = cx + r * 1.42 + 6 + tw < W - 16, sx = right ? 1 : -1;
+    const a = right ? -Math.PI * 0.3 : -Math.PI * 0.7, px = cx + Math.cos(a) * r * 1.02, py = cy + Math.sin(a) * r * 1.02;
+    const lx = cx + sx * r * 1.42, ly = cy - r * 1.3;
+    c.strokeStyle = FAINT; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(px, py); c.quadraticCurveTo(lx - sx * 10, py - 8, lx, ly + 2); c.stroke();
+    c.fillStyle = NOTE; c.textAlign = right ? "start" : "end";
+    c.fillText(text, lx + sx * 6, ly + 7); c.textAlign = "start";
+    c.globalAlpha = 1;
+  }
+
+  // 24 rays, one for each recovery word.
+  if (S.ticks > 0) {
+    c.lineWidth = 1.3; setNote(c, 13, 500); c.textAlign = "center";
+    for (let i = 0; i < 24; i++) {
+      const f = clamp01(S.ticks - i); if (f <= 0) break;
+      const a = Math.PI + ((i + 0.5) / 24) * Math.PI, long = i % 6 === 5;
+      const r0 = r * 1.1, r1 = r * (long ? 1.3 : 1.2), rr = r0 + (r1 - r0) * ease(f);
+      c.strokeStyle = long ? INK : FAINT;
+      c.beginPath(); c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); c.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); c.stroke();
+      if (long && f >= 1) { c.fillStyle = NOTE; c.fillText(String(i + 1), cx + Math.cos(a) * r * 1.42, cy + Math.sin(a) * r * 1.42 + 5); }
+    }
+    c.textAlign = "start";
+  }
+
+  // Hatching: the half-disc filled in, left to right.
+  if (S.hatch > 0) {
+    c.save();
+    c.beginPath(); c.arc(cx, cy, r - 3, Math.PI, 2 * Math.PI); c.closePath(); c.clip();
+    c.beginPath(); c.rect(cx - r, cy - r, 2 * r * ease(S.hatch), r); c.clip();
+    c.strokeStyle = "rgba(239,235,225,0.5)"; c.lineWidth = 1;
+    c.beginPath();
+    for (let k = -2 * r; k < 2 * r; k += 7) { c.moveTo(cx + k, cy); c.lineTo(cx + k + r, cy - r); }
+    c.stroke(); c.restore();
+  }
+  c.restore();
+
+  // The three ledger lines under the sun: the workspace's books, and its name.
+  if (S.ledger > 0) {
+    c.save(); c.translate(cx, hy); c.rotate(tilt);
+    const k = r / 18;
+    [[-26, 5, 52], [-19, 14, 38], [-12, 23, 24]].forEach(([x0, y0, w], i) => {
+      const p = ease(clamp01(S.ledger * 3 - i)); if (p <= 0) return;
+      c.strokeStyle = INK; c.lineWidth = 1.2; c.setLineDash([5, 4]);
+      roundRect(c, x0 * k, y0 * k, Math.max(5 * k, w * k * p), 5 * k, 2.5 * k); c.stroke(); c.setLineDash([]);
+    });
+    const lp = span(S.ledger, 0.6, 1);
+    if (lp > 0) {
+      c.globalAlpha = lp; c.textAlign = "center"; setNote(c, 18, 500); c.fillStyle = NOTE;
+      c.fillText(names.ws(), 0, 32 * k + 18);
+      c.textAlign = "start"; c.globalAlpha = 1;
+    }
+    c.restore();
+  }
+  return true;
+}
+
+// ───────────────────────────── the world (WebGL) ─────────────────────────────
+const sky = $("#sky");
+let flat = null;
+// Transparent where the night has gone: the app lies underneath, and the exits uncover it.
+const gl = sky.getContext("webgl", { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: "high-performance" });
+
+const VERT = `attribute vec2 p; varying vec2 vUv; void main(){ vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
+const FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform vec2 uRes;      // device px
+uniform float uDpr, uUnit;
+uniform vec2 uC;        // the limb's circle centre (device px, y down)
+uniform float uR, uCrest, uSag;
+uniform vec2 uSunBase;  // where the drafted sun stood: the ripples' anchor
+uniform float uMark;    // one unit of the mark's 64-grid, in device px
+uniform float uGlow, uLedger, uDraft, uSpread, uSeed;
+uniform vec3 uWiden, uLift;   // per ledger line: how far it has spread, how far it has risen
+uniform float uHalfMax, uMerged;
+uniform float uExit, uKind;   // exit progress 0..1, and which exit
+uniform sampler2D uTex;
+
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+
+// The cold limb, like the Anthropic hero: violet over a white line…
+vec3 dawnSky(float a){
+  vec3 c = vec3(0.92, 0.88, 0.98);
+  c = mix(c, vec3(0.66, 0.58, 0.97), smoothstep(0.0, 4.0, a));
+  c = mix(c, vec3(0.40, 0.28, 0.90), smoothstep(4.0, 13.0, a));
+  c = mix(c, vec3(0.17, 0.10, 0.58), smoothstep(13.0, 32.0, a));
+  c = mix(c, vec3(0.05, 0.03, 0.22), smoothstep(32.0, 66.0, a));
+  return mix(c, vec3(0.0), smoothstep(66.0, 120.0, a));
+}
+// …over a red rim on the night side.
+vec3 groundRim(float a){
+  vec3 c = vec3(0.86, 0.60, 0.55);
+  c = mix(c, vec3(0.58, 0.18, 0.06), smoothstep(0.0, 3.0, a));
+  c = mix(c, vec3(0.20, 0.04, 0.01), smoothstep(3.0, 9.0, a));
+  return mix(c, vec3(0.0), smoothstep(9.0, 28.0, a));
+}
+
+const vec3 NIGHT = vec3(0.055, 0.051, 0.040);   // heller's night chrome
+
+// How strongly the limb is lit at x: brightest where the ripples rose, even once all three have.
+float glowAt(float x){
+  float dx = (x - uSunBase.x) / uRes.x;
+  float merged = uMerged / 3.0;
+  float lat = mix(0.28 + 0.72 * exp(-dx * dx / 0.16), 1.0, merged * 0.55);
+  float spread = 1.0 - smoothstep(uSpread * 0.55, uSpread + 1e-3, abs(dx));
+  return uGlow * lat * spread * (1.0 + merged * 0.35);
+}
+vec3 sky(float alt, float g, float thick){ return NIGHT + dawnSky(alt / uUnit / thick) * g * 0.95; }
+vec3 ground(float depth, float g, float thick){ return mix(NIGHT, vec3(0.018, 0.016, 0.013), uGlow) + groundRim(depth / uUnit / thick) * g; }
+vec3 world(float alt, float g, float thick){ return alt >= 0.0 ? sky(alt, g, thick) : ground(-alt, g, thick); }
+
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  vec2 gp = floor(gl_FragCoord.xy / uDpr);          // one grain per CSS pixel
+  float seed = mod(uSeed, 211.0);
+  float still = hash12(gp * 0.731 + 17.0);           // a grain that never re-rolls, for dissolves
+  float thick = 0.8 * (1.0 + uMerged / 3.0 * 0.3);
+  float g = glowAt(px.x);
+  float alt = length(px - uC) - uR;                  // > 0 in the sky
+
+  vec3 col;                  // the night, where it is left
+  float reveal = 0.0;        // 1 where the app shows through
+  vec3 ecol = vec3(0.0);     // light lying over the app at an exit's edges…
+  float ea = 0.0;            // …and how much
+  float e = uExit;
+
+  if (e <= 0.0) {
+    col = world(alt, g, thick);
+
+    // ── the ripples: the ledger lines in the limb's own coordinates (along it, and depth
+    // below it), so they curve with the horizon; each spreads and rises at once ──
+    if (uLedger > 0.001) {
+      vec2 rp = px - uC, rs = uSunBase - uC;
+      float u = (atan(rp.x, -rp.y) - atan(rs.x, -rs.y)) * uR / uMark;
+      float v = -alt / uMark;
+      float body = 0.0, halo = 0.0;
+      for (int i = 0; i < 3; i++) {
+        float c0 = i == 0 ? 7.5 : (i == 1 ? 16.5 : 25.5);
+        float h0 = i == 0 ? 26.0 : (i == 1 ? 19.0 : 12.0);
+        float wi = i == 0 ? uWiden.x : (i == 1 ? uWiden.y : uWiden.z);
+        float li = i == 0 ? uLift.x : (i == 1 ? uLift.y : uLift.z);
+        float rad = mix(mix(2.5, 1.7, wi), 0.6, li);
+        float hl = mix(h0, uHalfMax, wi);
+        vec2 q = vec2(max(abs(u) - (hl - rad), 0.0), v - mix(c0, 0.0, li));
+        float dd = length(q) - rad;
+        float vis = 1.0 - smoothstep(0.78, 1.0, li);
+        body += (1.0 - smoothstep(0.0, 0.4, dd)) * vis;
+        halo += exp(-max(dd, 0.0) * 0.5) * 0.28 * vis;
+      }
+      float near = 1.0 - smoothstep(0.0, 34.0, v) * 0.35;
+      col += mix(vec3(1.0, 0.66, 0.30), vec3(1.0, 0.93, 0.80), 0.4) * (min(body, 1.0) * 0.78 + min(halo, 0.6)) * near * uLedger;
+    }
+
+    // ── the draft, stippled into the grain ──
+    vec4 d = texture2D(uTex, vUv);
+    float n3 = hash12(gp * 0.91 + seed * vec2(7.0, 3.0));
+    float k = uDraft * clamp(0.3 + n3 * 1.15, 0.0, 1.0);
+    col = col * (1.0 - d.a * k) + d.rgb * k;
+
+  } else if (uKind < 0.5) {
+    // ── Eyelid: the horizon was a closed eye, and it opens. The upper lid carries the
+    // atmosphere up and away, the lower lid (the same curve, mirrored) the red rim down ──
+    float o = e * e * (3.0 - 2.0 * e);
+    float su = o * (uCrest + uSag + uRes.y * 0.25);
+    float sl = o * (uRes.y - uCrest + uSag + uRes.y * 0.1);
+    float altU = length(px - (uC - vec2(0.0, su))) - uR;
+    vec2 cl = vec2(uC.x, uCrest + sl - uR);
+    float dl = length(px - cl) - uR;
+    if (altU >= 0.0) col = sky(altU, g, thick);
+    else if (dl > 0.0) col = ground(min(-altU, dl), g, thick);
+    else {
+      reveal = 1.0;
+      float inside = min(-altU, -dl);
+      ea = exp(-inside / (10.0 * uUnit)) * (1.0 - o * 0.6);
+      ecol = mix(vec3(0.92, 0.88, 0.98), vec3(0.86, 0.60, 0.55), step(-dl, -altU));
+    }
+
+  } else if (uKind < 1.5) {
+    // ── Fold in: the dark of the night crumbles away from the screen's edges toward the
+    // horizon, leaving only its light floating over the app; the light then folds into the
+    // horizon as a thin bright line, which goes out from the sides ──
+    float p1 = smoothstep(0.0, 0.5, e), p2 = smoothstep(0.35, 0.82, e), p3 = smoothstep(0.66, 1.0, e);
+    float keep = max(1.0 - p2, 0.004);
+    float gg = g * (1.0 + p2 * 2.2) * (1.0 - smoothstep(0.8, 1.0, p3));
+    float as = alt / keep;
+    vec3 light = as >= 0.0 ? dawnSky(as / uUnit / thick) * gg * 0.95 : groundRim(-as / uUnit / thick) * gg;
+    float hw = mix(uRes.x * 0.62, 0.0, p3);
+    light *= 1.0 - smoothstep(max(hw - 60.0 * uUnit, 0.0), hw + 1.0, abs(px.x - uRes.x * 0.5));
+    col = world(alt, g, thick);
+    // the dark crumbles from the screen's edges in toward the horizon
+    float mfold = clamp((abs(alt) - (1.0 - p1) * uRes.y * 1.05) / (70.0 * uUnit), 0.0, 1.0);
+    reveal = mfold > 0.0 ? step(still, mfold) : 0.0;
+    ea = clamp(dot(light, vec3(0.299, 0.587, 0.114)) * 1.6, 0.0, 1.0);
+    ecol = light / max(ea, 0.001);
+
+  } else if (uKind < 2.5) {
+    // ── Planet: the view pulls back until the horizon closes into a whole planet in its
+    // ring of air, then dives into it; the app opens inside as a grainy iris ──
+    float pa = smoothstep(0.0, 0.55, e), pb = smoothstep(0.5, 1.0, e);
+    pb = pb * pb;
+    float Rp = 0.26 * min(uRes.x, uRes.y);
+    float Rr = exp(mix(log(uR), log(Rp), pa));
+    float crestY = mix(uCrest, uRes.y * 0.5 - Rp, pa);
+    vec2 cc = vec2(uRes.x * 0.5, crestY + Rr);
+    float Rd = Rr * exp(pb * log(length(uRes) * 0.8 / Rp));
+    float r = length(px - cc);
+    float a2 = r - Rd;
+    float th = thick * mix(1.0, 0.6, pa) * (1.0 + pb * 2.0);
+    float gg = mix(g, uGlow * 1.3, pa);
+    col = world(a2, gg, th);
+    float iris = pb * 1.2 * Rd;
+    float m = clamp((iris - r) / (28.0 * uUnit), 0.0, 1.0);
+    reveal = m > 0.0 ? step(still, m) : 0.0;
+    ea = (1.0 - m) * m * 4.0 * 0.5;
+    ecol = vec3(0.92, 0.88, 0.98);
+
+  } else {
+    // ── Ripples: three ripples roll out of the horizon, up and down. The first two carry
+    // only light; the third carries the app behind it ──
+    col = world(alt, g, thick);
+    float D = uRes.y * 1.35;
+    float d = abs(alt), lines = 0.0, d3 = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float rk = clamp(e * 1.45 - float(k) * 0.22, 0.0, 1.0);
+      rk = 1.0 - (1.0 - rk) * (1.0 - rk);
+      float dk = rk * D;
+      if (k == 2) d3 = dk;
+      lines += exp(-abs(d - dk) / (3.5 * uUnit)) * step(0.001, rk) * (1.0 - rk * 0.6) * (k == 2 ? 1.0 : 0.75);
+    }
+    float m = clamp((d3 - d) / (26.0 * uUnit), 0.0, 1.0);
+    reveal = m > 0.0 ? step(still, m) : 0.0;
+    lines = min(lines, 1.2);
+    vec3 lc = mix(vec3(0.92, 0.88, 0.98), vec3(1.0, 0.78, 0.6), step(alt, 0.0));
+    col += lc * lines * 0.9;
+    ea = min(lines, 1.0) * 0.9;
+    ecol = lc;
+  }
+
+  // ── grain: sand in the light, film in the dark, re-rolled 16 times a second ──
+  float n1 = hash12(gp + seed * vec2(17.0, 59.0)) - 0.5;
+  float n2 = hash12(gp * 1.37 + floor(seed * 0.5) * vec2(91.0, 13.0) + 3.1) - 0.5;
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col *= 1.0 + n2 * 0.62 * smoothstep(0.012, 0.35, lum) * (1.0 - 0.75 * smoothstep(0.92, 1.1, lum));
+  col += n1 * (0.03 + 0.05 * smoothstep(0.0, 0.3, lum));
+  vec2 vv = vUv - 0.5;
+  col *= 1.0 - dot(vv, vv) * 0.4;
+  ea *= clamp(0.75 + n2 * 1.2, 0.0, 1.0);
+
+  // The night is opaque; where it has gone the app shows, with any edge light over it.
+  float alpha = mix(1.0, ea, reveal);
+  vec3 rgb = mix(col, ecol, reveal);
+  gl_FragColor = vec4(clamp(rgb, 0.0, 1.0) * alpha, alpha);
+}`;
+
+let prog, U = {}, tex;
+function initGL() {
+  const sh = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  for (const n of ["uRes", "uDpr", "uUnit", "uC", "uR", "uCrest", "uSag", "uSunBase", "uMark", "uWiden", "uLift", "uHalfMax", "uMerged", "uGlow", "uLedger", "uDraft", "uSpread", "uSeed", "uExit", "uKind", "uTex"])
+    U[n] = gl.getUniformLocation(prog, n);
+  tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.uniform1i(U.uTex, 0);
+}
+
+let glOK = !!gl;
+if (glOK) { try { initGL(); } catch (e) { console.error(e); glOK = false; } }
+if (!glOK) {
+  // No WebGL: show the draft on its own over the dark ground.
+  flat = draft; draft.className = "flat"; document.body.insertBefore(draft, sky.nextSibling); sky.style.display = "none";
+}
+
+function render(now) {
+  if (!glOK) return;
+  const t = now / 1000;
+  const sag = L.sag, R = L.R;
+  const baseX = L.sunX, baseY = yAtArc(baseX, sag);
+  // Half the width a ledger line needs, in the mark's units, to reach both edges of the screen.
+  const halfMax = ((Math.max(baseX, W - baseX) * 1.1 + 40) / (L.sunR / 18));
+  const merged = [S.l0, S.l1, S.l2].reduce((m, l) => m + clamp01((l - 0.7) / 0.3), 0);
+
+  gl.viewport(0, 0, sky.width, sky.height);
+  gl.uniform2f(U.uRes, sky.width, sky.height);
+  gl.uniform1f(U.uDpr, DPR);
+  gl.uniform1f(U.uUnit, (Math.min(W, H) / 900) * DPR);
+  gl.uniform2f(U.uC, (W / 2) * DPR, (L.crest + R) * DPR);
+  gl.uniform1f(U.uR, R * DPR);
+  gl.uniform1f(U.uCrest, L.crest * DPR);
+  gl.uniform1f(U.uSag, sag * DPR);
+  gl.uniform2f(U.uSunBase, baseX * DPR, baseY * DPR);
+  gl.uniform1f(U.uMark, (L.sunR / 18) * DPR);
+  gl.uniform3f(U.uWiden, S.w0, S.w1, S.w2);
+  gl.uniform3f(U.uLift, S.l0, S.l1, S.l2);
+  gl.uniform1f(U.uHalfMax, halfMax);
+  gl.uniform1f(U.uMerged, merged);
+  gl.uniform1f(U.uGlow, S.glow);
+  gl.uniform1f(U.uLedger, S.ledgerLit);
+  gl.uniform1f(U.uDraft, S.draft);
+  gl.uniform1f(U.uSpread, S.glow * 1.5);
+  gl.uniform1f(U.uSeed, Math.floor(t * 16));
+  gl.uniform1f(U.uExit, S.exit);
+  gl.uniform1f(U.uKind, exitIdx);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ───────────────────────────── steps ─────────────────────────────
+const card = $("#card");
+const sections = [...document.querySelectorAll(".step")];
+const progress = $("#progress");
+
+function setTargets(n) {
+  T.grid = 1; T.horizon = 1;                     // 0 · welcome: the drawing sheet and its horizon
+  T.sun = T.owner = n >= 1 ? 1 : 0;              // 1 · identity: the sun is drawn, and signed
+  T.ticks = n >= 2 ? 24 : 0;                     // 2 · recovery: 24 rays, one per word
+  T.hatch = n >= 2 ? 1 : 0;
+  T.ledger = n >= 3 ? 1 : 0;                     // 3 · workspace: the books under the sun
+}
+
+function show(n, instant = false) {
+  step = n;
+  sections.forEach((el, i) => el.classList.toggle("on", i === n));
+  progress.classList.toggle("hide", n === 0);
+  [...progress.querySelectorAll("i")].forEach((el, i) => { el.className = i + 1 === n ? "on" : i + 1 < n ? "done" : ""; });
+  $("#progressLabel").textContent = n ? `Step ${n} of 3` : "";
+  if (n === 2) { $("#saved").checked = false; $("#savedBtn").disabled = true; }
+  // The rays wait for the words to start appearing.
+  setTargets(n === 2 && !instant ? 1 : n);
+  if (n === 2 && !instant) setTimeout(() => { if (step === 2) setTargets(2); }, 250);
+  if (instant) Object.assign(S, T);
+  draftKey = "";
+  const input = sections[n].querySelector("input[type=text]");
+  if (input && !instant && matchMedia("(pointer: fine)").matches) setTimeout(() => input.focus({ preventScroll: true }), 350);
+}
+
+function fillNames() {
+  document.querySelectorAll("[data-name]").forEach((el) => (el.textContent = names.id()));
+  document.querySelectorAll("[data-ws]").forEach((el) => (el.textContent = names.ws()));
+}
+
+// 24 words for the demo; Heller makes real ones.
+const WORDS = "orbit amber ledger harbor quiet morning velvet canyon ember ribbon lantern meadow cobalt saddle copper willow tide glimmer pepper anchor maple signal frost bright".split(" ");
+$("#words").innerHTML = WORDS.map((w, i) => `<li style="--i:${i}">${w}</li>`).join("");
+
+let waiting = false;
+card.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (mode || waiting) return;
+  if (step === 0) show(1);
+  else if (step === 1) {
+    // A beat for the passkey sheet, like the real flow.
+    waiting = true; fillNames();
+    const btn = $("#idBtn"); btn.disabled = true; btn.textContent = "Waiting for your passkey…";
+    $("#idWait").textContent = "Confirm with your passkey. Heller then looks for your other devices.";
+    setTimeout(() => { waiting = false; btn.disabled = false; btn.textContent = "Create identity"; $("#idWait").textContent = ""; show(2); }, reduced ? 300 : 1100);
+  } else if (step === 2) { if ($("#saved").checked) show(3); }
+  else if (step === 3) startRun("finale");
+});
+document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => { if (!waiting && step > 0) show(step - 1); }));
+$("#saved").addEventListener("change", (e) => ($("#savedBtn").disabled = !e.target.checked));
+$("#idName").addEventListener("input", fillNames);
+$("#wsName").addEventListener("input", fillNames);
+
+// ───────────────────────────── finale, launch screen, exits ─────────────────────────────
+// The onboarding finale: close → a double underline in sunrise, the way a total is closed
+// in the books; deploy → the ruling falls away, the horizon bends into the real limb and the
+// drafted sun sinks below it. Then the world, which is also the launch screen on its own:
+//   ripples → the three ledger lines turn to light, curve with the horizon, and spread to the
+//             edges while already rising into it; each one that arrives lights the horizon
+//   hold    → the lit limb, cold: violet over a white line over a red rim
+//   exit    → the horizon gives way to the app, one of four ways (EXITS)
+const EXITS = [
+  { name: "Eyelid", dur: 2.2 },
+  { name: "Fold in", dur: 1.9 },
+  { name: "Planet", dur: 3.4 },
+  { name: "Ripples", dur: 2.6 },
+];
+let exitIdx = 0;
+try { exitIdx = Math.max(0, Math.min(3, parseInt(localStorage.getItem("heller-exit") ?? "0", 10) || 0)); } catch {}
+if (params.get("exit") !== null) exitIdx = Math.max(0, Math.min(3, parseInt(params.get("exit"), 10) || 0));
+
+const WORLD_AT = 1.3;     // the onboarding finale: when the drafted ledger lines turn to light
+const LAUNCH_AT = 0.4;    // the launch screen: a beat of night first
+const HOLD_END = 4.1;     // world time at which the exit starts
+const worldOffset = () => (mode === "finale" ? WORLD_AT : LAUNCH_AT);
+
+const STATUSES = {
+  finale: [[0, () => "Creating workspace…"], [2.4, () => `Opening ${names.ws()}…`], [WORLD_AT + HOLD_END - 0.2, () => ""]],
+  launch: [[0, () => "Looking for workspaces on this device…"], [1.5, () => `Opening ${names.ws()}…`], [LAUNCH_AT + HOLD_END - 0.2, () => ""]],
+};
+const status = $("#status");
+function setStatus(text) {
+  status.querySelectorAll("span").forEach((s) => { s.classList.add("out"); setTimeout(() => s.remove(), 420); });
+  if (!text) return;
+  const s = document.createElement("span"); s.textContent = text; status.appendChild(s);
+}
+
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
+const app = $("#app");
+function setApp(on) {
+  appShown = on;
+  app.classList.toggle("in", on);
+  on ? app.removeAttribute("aria-hidden") : app.setAttribute("aria-hidden", "true");
+  document.body.classList.toggle("app-on", on);
+  updateControls();
+}
+
+const controls = { launch: $("#launchBtn"), replay: $("#replay"), exits: [...document.querySelectorAll("[data-exit]")] };
+function updateControls() {
+  controls.replay.hidden = !(mode || appShown);
+  controls.exits.forEach((b, i) => b.setAttribute("aria-pressed", String(i === exitIdx)));
+}
+
+function startRun(kind, atSeconds = 0, freeze = false) {
+  fillNames();
+  document.querySelectorAll("[data-demo]").forEach((el) => {
+    if (!("empty" in el.dataset)) el.dataset.empty = el.textContent;
+    el.textContent = $("#demo").checked ? el.dataset.demo : el.dataset.empty;
+  });
+  document.querySelectorAll("[data-demo-only]").forEach((el) => (el.hidden = !$("#demo").checked));
+  $("#greeting").textContent = `${greeting()}.`;
+  card.classList.add("gone");
+  document.activeElement?.blur?.();
+  setApp(false);
+  sky.style.visibility = "";
+  if (kind === "launch") {
+    // The launch screen has no drawing: the world is already real.
+    Object.assign(S, ZERO); Object.assign(T, ZERO);
+    S.draft = 0; S.deploy = 1;
+  } else {
+    Object.assign(T, { grid: 1, horizon: 1, sun: 1, owner: 1, ticks: 24, hatch: 1, ledger: 1 });
+  }
+  mode = kind;
+  layout();
+  runAt = performance.now() - atSeconds * 1000;
+  frozenF = freeze ? atSeconds : null;
+  runEnded = false;
+  statusIdx = -1; setStatus("");
+  draftKey = "";
+  updateControls();
+  kick();
+}
+
+function world(t) {
+  S.ledgerLit = ease(span(t, 0, 0.5));
+  // Spreading and rising overlap: each line is already merging while it widens.
+  S.w0 = easeInOut(span(t, 0.2, 2.0)); S.w1 = easeInOut(span(t, 0.35, 2.15)); S.w2 = easeInOut(span(t, 0.5, 2.3));
+  S.l0 = easeInOut(span(t, 0.45, 2.2)); S.l1 = easeInOut(span(t, 0.65, 2.45)); S.l2 = easeInOut(span(t, 0.85, 2.7));
+  S.glow = ease(span(t, 0.9, 3.0));
+  const ex = EXITS[exitIdx];
+  S.exit = span(t, HOLD_END, HOLD_END + ex.dur);
+  if (t >= HOLD_END && !appShown) setApp(true);
+  runEnded = t > HOLD_END + ex.dur + 0.1;
+}
+
+function applyRun(f) {
+  if (mode === "finale") {
+    S.closing = span(f, 0.1, 0.75);
+    S.deploy = span(f, 0.95, 2.5);
+    S.draft = 1 - easeInOut(span(f, 1.6, 2.9));
+  }
+  world(f - worldOffset());
+  const list = STATUSES[mode];
+  let idx = -1; list.forEach(([at], i) => { if (f >= at) idx = i; });
+  if (idx !== statusIdx && idx >= 0) { statusIdx = idx; setStatus(list[idx][1]()); }
+}
+
+function replay() {
+  setApp(false);
+  sky.style.visibility = "";
+  mode = null; frozenF = null; runEnded = false; statusIdx = -1; setStatus("");
+  layout();
+  Object.assign(S, ZERO); Object.assign(T, ZERO);
+  card.classList.remove("gone");
+  show(0);
+  setTimeout(() => setTargets(0), 300);
+  T.grid = 0; T.horizon = 0;
+  updateControls();
+  kick();
+}
+
+// Picking an exit plays it straight away, from the lit horizon, to compare them quickly.
+function pickExit(i) {
+  exitIdx = i;
+  try { localStorage.setItem("heller-exit", String(i)); } catch {}
+  startRun("launch", LAUNCH_AT + HOLD_END - 1.2);
+}
+controls.replay.addEventListener("click", replay);
+controls.launch.addEventListener("click", () => startRun("launch"));
+controls.exits.forEach((b, i) => b.addEventListener("click", () => pickExit(i)));
+
+addEventListener("keydown", (e) => {
+  const tag = e.target?.tagName;
+  if (e.metaKey || e.ctrlKey || e.altKey || tag === "INPUT" && e.target.type === "text") return;
+  if (e.key === "r" || e.key === "R") replay();
+  else if (e.key === "l" || e.key === "L") startRun("launch");
+  else if (e.key >= "1" && e.key <= "4") pickExit(+e.key - 1);
+  else if ((e.key === "f" || e.key === "F") && !mode) { show(3, true); startRun("finale"); }
+});
+
+// ───────────────────────────── loop ─────────────────────────────
+let last = performance.now(), raf = 0, lastSeed = -1;
+function frame(now) {
+  raf = 0;
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let moving = false;
+  for (const k in SPEED) {
+    const d = T[k] - S[k];
+    if (Math.abs(d) > 1e-4) { S[k] += Math.sign(d) * Math.min(Math.abs(d), SPEED[k] * dt * (reduced ? 3 : 1)); moving = true; }
+  }
+  if (mode) {
+    applyRun(frozenF ?? ((now - runAt) / 1000) * (reduced ? 1.6 : 1));
+    moving = moving || !runEnded;
+  }
+  if (glOK) {
+    if (drawDraft()) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, draft);
+  } else drawDraft();
+  // Grain re-rolls 16 times a second; between rolls only motion redraws.
+  const seed = Math.floor(now / 62.5);
+  if (moving || seed !== lastSeed) { lastSeed = seed; render(now); }
+  // Once the night has gone, the sky rests out of the way.
+  if (appShown && runEnded && frozenF === null) { sky.style.visibility = "hidden"; return; }
+  raf = requestAnimationFrame(frame);
+}
+function kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+
+let resizeT = 0;
+addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { layout(); kick(); }, 60); });
+document.fonts?.ready.then(() => { draftKey = ""; kick(); });
+
+// ───────────────────────────── start ─────────────────────────────
+layout();
+const q = params.get("step");
+const fin = params.get("finale");
+const lau = params.get("launch");
+if (fin !== null) { show(3, true); startRun("finale", parseFloat(fin) || 0, params.has("freeze")); }
+else if (lau !== null) { show(0, true); startRun("launch", parseFloat(lau) || 0, params.has("freeze")); }
+else if (q !== null) show(Math.max(0, Math.min(3, parseInt(q, 10) || 0)), true);
+else { show(0); T.grid = 0; T.horizon = 0; setTimeout(() => setTargets(0), 500); }
+if (params.has("freeze")) document.querySelector(".controls").hidden = true;  // clean frames for thumbnails
+updateControls();
+kick();
+})();
+</script>
+</body>
+</html>

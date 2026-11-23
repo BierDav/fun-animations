@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Heller launch screens</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zalando+Sans:wdth,wght@75..125,200..900&display=swap" rel="stylesheet">
+<link href="https://api.fontshare.com/v2/css?f[]=tanker@400&display=swap" rel="stylesheet">
+<style>
+  /* Heller's own tokens (packages/ds tokens + brand.ts). */
+  :root {
+    --sunrise: #F29B30; --ember: #C8641A; --morning: #FFF6E6; --dusk: #22201C;
+    --display: "Tanker", Impact, "Arial Narrow", sans-serif;
+    --sans: "Zalando Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+
+    --chrome: #ece7dc; --paper: #f6f3ec; --sheet: #fffdf8; --fill: #e4ded1;
+    --ink: #1b1915; --ink2: #4a463e; --ink3: #5b564a; --ink4: #b4ad9f; --rule: #e2dccf;
+    color-scheme: light;
+  }
+  :root[data-theme=dark] {
+    --chrome: #0e0d0a; --paper: #15140f; --sheet: #1f1d18; --fill: #1c1b16;
+    --ink: #efebe1; --ink2: #c6c0b2; --ink3: #b0aa9d; --ink4: #5d584e; --rule: #2e2c25;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--chrome); color: var(--ink); font: 400 14px/1.45 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; cursor: pointer; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* ── The app: Heller's Today page. It is always there; each launch screen hides parts of
+     it, covers it or leads into it, and its exit is how those parts come back. ── */
+  .app { position: fixed; inset: 0; z-index: 1; display: grid; grid-template-columns: 232px 1fr; background: var(--chrome); }
+  .side { padding: 14px 10px; overflow: auto; }
+  .ws { display: flex; align-items: center; gap: 10px; padding: 6px 8px 16px; }
+  .ws .tile { width: 32px; height: 32px; border-radius: 9px; background: var(--ink); color: var(--paper); display: grid; place-items: center; flex: none; }
+  .ws .tile svg { width: 22px; height: 22px; }
+  .ws b { display: block; font-weight: 600; font-size: 14px; line-height: 1.25; }
+  .ws small { color: var(--ink3); font-size: 12.5px; }
+  .nav a { display: flex; align-items: baseline; padding: 6px 10px; border-radius: 8px; color: var(--ink2); }
+  .nav a.on { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font-weight: 550; }
+  .nav a em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--ink3); }
+  .nav h6 { margin: 18px 10px 4px; font: 600 12.5px/1.2 var(--sans); color: var(--ink3); }
+  .window { position: relative; margin: 8px 8px 8px 0; overflow: auto; background: var(--paper); border-radius: 12px;
+    box-shadow: 0 1px 0 var(--rule); padding: clamp(32px, 7vh, 88px) clamp(24px, 6vw, 88px) 96px; }
+  .window h2 { margin: 0; max-width: 13ch; font: 400 clamp(46px, 6.6vw, 84px)/.9 var(--display); letter-spacing: .01em; text-transform: uppercase; }
+  .window h2 .stop { display: inline-block; }
+  .lead { margin: 26px 0 0; max-width: 32ch; font: 400 clamp(19px, 1.9vw, 23px)/1.42 var(--sans); color: var(--ink2); }
+  .open { margin-top: 24px; height: 42px; padding: 0 18px; border: 0; border-radius: 11px; background: var(--ink); color: var(--paper); font-weight: 600; }
+  .figs { display: flex; flex-wrap: wrap; gap: 20px 64px; margin: 64px 0 0; padding: 18px 0 0; border-top: 1px solid var(--rule); max-width: 760px; }
+  .figs > div { display: grid; justify-items: start; }
+  .figs dt { font-size: 13px; color: var(--ink3); }
+  .figs dd { margin: 6px 0 0; font: 600 27px/1.1 var(--sans); letter-spacing: -.01em; }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .side { padding: 10px 10px 0; overflow: visible; } .nav { display: none; } .ws { padding-bottom: 10px; }
+    .window { margin: 0 8px 8px; }
+  }
+  /* The Greeting screen zooms the page's own heading; the window must not clip or scroll it. */
+  body.launching[data-concept="3"] .window { overflow: visible; }
+
+  /* ── The launch layer: one scene per concept ── */
+  #launch { position: fixed; inset: 0; z-index: 2; pointer-events: none; display: none; }
+  body.launching #launch { display: block; }
+  .scene { position: absolute; inset: 0; display: none; }
+  body[data-concept="0"] .s-tile, body[data-concept="1"] .s-book,
+  body[data-concept="2"] .s-tally, body[data-concept="3"] .s-greet { display: block; }
+
+  /* The splash's status line, as in heller's Splash: one line along the bottom, the old one
+     leaving as the new one arrives. */
+  .status { position: absolute; left: 0; right: 0; bottom: 28px; height: 20px; display: grid; justify-items: center; padding: 0 24px; color: var(--st, var(--ink3)); font-size: 13px; }
+  .status span { grid-area: 1 / 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: stIn .34s var(--ease) both; }
+  .status span.out { animation: stOut .34s var(--ease) both; }
+  @keyframes stIn { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes stOut { to { opacity: 0; transform: translateY(-6px); } }
+
+  /* 1 · Tile: the real splash. The mark's three ledger lines are its progress bar. */
+  .s-tile .logo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  .s-tile .tile { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 16px; background: var(--ink); color: var(--paper); transform-origin: 50% 50%; }
+  .s-tile .tile svg { width: 46px; height: 46px; overflow: visible; }
+  .s-tile .tile .track { opacity: .26; }
+  .s-tile .tile .fill { transform-box: fill-box; transform-origin: 0 50%; }
+  .s-tile .word { height: 22px; width: auto; color: var(--ink); }
+
+  /* 2 · Ledger: the workspace is a bound book with its name on the label. Opening it is
+     opening the cover. */
+  .s-book { perspective: 2200px; perspective-origin: 50% 50%; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(20,14,8,.55), rgba(20,14,8,.12) 45%, transparent 80%); opacity: 0; }
+  .cover { position: absolute; inset: 0; transform-origin: 0 50%; backface-visibility: hidden; overflow: hidden; color: var(--morning);
+    background:
+      repeating-linear-gradient(0deg, rgba(255,240,220,.035) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(60,20,0,.05) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 90% at 60% 40%, #cf6c1f, #b9561100 70%), #b4571a;
+    box-shadow: inset -1px 0 0 rgba(255,255,255,.08); }
+  .cover .spine { position: absolute; top: 0; bottom: 0; left: 0; width: clamp(28px, 4vw, 54px); background: linear-gradient(90deg, #191612, var(--dusk) 70%, #2b2722); box-shadow: 2px 0 0 rgba(0,0,0,.18), 6px 0 18px rgba(0,0,0,.2); }
+  .cover .spine::before, .cover .spine::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: rgba(242,155,48,.35); }
+  .cover .spine::before { top: 12%; } .cover .spine::after { bottom: 12%; }
+  .cover .corner { position: absolute; width: clamp(70px, 11vw, 140px); aspect-ratio: 1; background: linear-gradient(135deg, #2b2722, var(--dusk)); }
+  .cover .corner.tr { top: 0; right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+  .cover .corner.br { bottom: 0; right: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+  .label { position: absolute; left: 50%; top: 46%; translate: -50% -50%; width: min(420px, 78vw); padding: 26px 30px 24px; text-align: center; color: var(--ink);
+    background: var(--morning); border-radius: 6px; box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 2px 0 rgba(60,25,0,.25), 0 10px 26px rgba(60,25,0,.25); }
+  .label::before { content: ""; position: absolute; inset: 7px; border: 1px solid #1b1915; border-radius: 3px; box-shadow: inset 0 0 0 3px var(--morning), inset 0 0 0 4px #1b1915; pointer-events: none; }
+  .label svg { width: 34px; height: 34px; color: #1b1915; }
+  .label small { display: block; margin-top: 6px; font: 500 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: #5b564a; }
+  .label b { display: block; margin: 10px 0 12px; font: 400 clamp(34px, 5vw, 46px)/.95 var(--display); letter-spacing: .02em; text-transform: uppercase; color: #1b1915; }
+  .label .ruled { height: 1px; background: #1b1915; opacity: .35; margin: 0 18px 10px; }
+  .label span { font-size: 13px; color: #4a463e; }
+  .band { position: absolute; top: -4%; bottom: -4%; right: clamp(56px, 9vw, 120px); width: 18px; background: linear-gradient(90deg, #15120e, #2c2823 45%, #15120e); box-shadow: -3px 0 8px rgba(0,0,0,.25); }
+  .s-book .status { --st: rgba(255,246,230,.78); }
+
+  /* 3 · Tally roll: the books are added up on a printing calculator; the totals it prints are
+     the figures the page opens with. */
+  .machine { position: absolute; left: 50%; translate: -50% 0; width: min(440px, 92vw); top: var(--bar); bottom: -40px; border-radius: 18px 18px 0 0;
+    background: var(--fill); box-shadow: 0 -1px 0 color-mix(in srgb, var(--ink) 8%, transparent); }
+  .machine .bar { position: absolute; left: 50%; translate: -50% 0; top: -7px; width: 340px; height: 14px; border-radius: 3px; background: var(--ink);
+    clip-path: polygon(0 50%, 3% 0, 6% 50%, 9% 0, 12% 50%, 15% 0, 18% 50%, 21% 0, 24% 50%, 27% 0, 30% 50%, 33% 0, 36% 50%, 39% 0, 42% 50%, 45% 0, 48% 50%, 51% 0, 54% 50%, 57% 0, 60% 50%, 63% 0, 66% 50%, 69% 0, 72% 50%, 75% 0, 78% 50%, 81% 0, 84% 50%, 87% 0, 90% 50%, 93% 0, 96% 50%, 99% 0, 100% 50%, 100% 100%, 0 100%); }
+  .tape { position: absolute; left: 50%; bottom: calc(100% - var(--bar) - 4px); width: 296px; margin-left: -148px; padding: 0 20px 4px; background: var(--sheet); color: var(--ink);
+    font: 500 13.5px/1 var(--sans); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.06);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4px), 97% 100%, 94% calc(100% - 4px), 91% 100%, 88% calc(100% - 4px), 85% 100%, 82% calc(100% - 4px), 79% 100%, 76% calc(100% - 4px), 73% 100%, 70% calc(100% - 4px), 67% 100%, 64% calc(100% - 4px), 61% 100%, 58% calc(100% - 4px), 55% 100%, 52% calc(100% - 4px), 49% 100%, 46% calc(100% - 4px), 43% 100%, 40% calc(100% - 4px), 37% 100%, 34% calc(100% - 4px), 31% 100%, 28% calc(100% - 4px), 25% 100%, 22% calc(100% - 4px), 19% 100%, 16% calc(100% - 4px), 13% 100%, 10% calc(100% - 4px), 7% 100%, 4% calc(100% - 4px), 1% 100%, 0 calc(100% - 4px)); }
+  .tape .row { display: flex; align-items: center; gap: 8px; height: 26px; overflow: hidden; white-space: nowrap; }
+  .tape .row:first-child { height: 34px; padding-top: 8px; }
+  .tape .row .v { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .tape .row i { width: 12px; font-style: normal; text-align: right; color: var(--ink3); }
+  .tape .row.head { justify-content: center; font-weight: 600; }
+  .tape .row.date { justify-content: center; color: var(--ink3); font-weight: 450; }
+  .tape .row.cut::before { content: ""; flex: 1; border-top: 1.5px dashed color-mix(in srgb, var(--ink) 35%, transparent); }
+  .tape .row.tot { color: var(--ember); font-weight: 600; }
+  .tape .row.tot i { color: var(--ember); }
+  .tape .row.close::before { content: ""; flex: 1; height: 5px; border-block: 1.5px solid var(--ember); }
+  :root[data-theme=dark] .tape .row.tot, :root[data-theme=dark] .tape .row.tot i { color: var(--sunrise); }
+  :root[data-theme=dark] .tape .row.close::before { border-color: var(--sunrise); }
+  .fly { position: absolute; left: 0; top: 0; white-space: nowrap; transform-origin: 0 0; }
+
+  /* Prototype controls, top right. */
+  .controls { position: fixed; z-index: 5; top: 14px; right: 14px; display: flex; align-items: center; gap: 2px; --c: var(--ink3); --c-hi: var(--ink); }
+  body.launching[data-concept="1"] .controls { --c: rgba(255,246,230,.72); --c-hi: var(--morning); }
+  .controls span { font-size: 13px; color: var(--c); margin-right: 6px; }
+  .controls button { height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--c); font-size: 13px; transition: color .2s, background .2s; }
+  .controls button:hover { color: var(--c-hi); background: color-mix(in srgb, var(--c-hi) 7%, transparent); }
+  .controls button:focus-visible { outline: 2px solid var(--c-hi); outline-offset: 2px; }
+  .controls button[aria-pressed=true] { color: var(--c-hi); background: color-mix(in srgb, var(--c-hi) 10%, transparent); }
+  .controls .again { margin-left: 8px; padding-left: 14px; border-left: 1px solid color-mix(in srgb, var(--c) 30%, transparent); border-radius: 0 9px 9px 0; }
+  body.frozen .controls { display: none; }
+  @media (max-width: 760px) { .controls { left: 14px; flex-wrap: wrap; justify-content: flex-end; } .controls span { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <aside class="side">
+    <div class="ws"><span class="tile"><svg viewBox="6 10 52 50" aria-hidden="true"><path fill="currentColor" d="M14 30A18 18 0 0 1 50 30Z"/><path fill="currentColor" d="M8.5 35H55.5a2.5 2.5 0 0 1 0 5H8.5a2.5 2.5 0 0 1 0-5ZM15.5 44H48.5a2.5 2.5 0 0 1 0 5H15.5a2.5 2.5 0 0 1 0-5ZM22.5 53H41.5a2.5 2.5 0 0 1 0 5H22.5a2.5 2.5 0 0 1 0-5Z"/></svg></span><div class="wsname"><b>Studio Kallisto</b><small>Personal</small></div></div>
+    <nav class="nav" aria-label="Workspace">
+      <a class="on" aria-current="page">Today</a>
+      <a>Inbox<em>3</em></a>
+      <a>Drafts</a>
+      <h6>Sales</h6>
+      <a>Invoices</a>
+      <a>Contacts</a>
+      <h6>Purchases</h6>
+      <a>Bills</a>
+      <h6>Banking</h6>
+      <a>Transactions</a>
+      <a>Bank accounts</a>
+      <h6>Accounting</h6>
+      <a>Journal</a>
+      <a>Ledger accounts</a>
+    </nav>
+  </aside>
+  <main class="window">
+    <h2 id="greeting">Good morning<span class="stop">.</span></h2>
+    <p class="lead">3 things need a decision and 2 customers are late paying € 4,280.00.</p>
+    <button class="open" type="button">Open inbox</button>
+    <dl class="figs">
+      <div><dt>Cash in the bank</dt><dd>€ 12,940.18</dd></div>
+      <div><dt>Owed to you</dt><dd>€ 4,280.00</dd></div>
+      <div><dt>VAT for November</dt><dd>€ 1,126.40</dd></div>
+    </dl>
+  </main>
+</div>
+
+<div id="launch" aria-hidden="true">
+  <!-- 1 · Tile -->
+  <div class="scene s-tile">
+    <div class="logo">
+      <span class="tile" id="tTile"><svg viewBox="6 10 52 50">
+        <path fill="currentColor" d="M14 30A18 18 0 0 1 50 30Z"/>
+        <path class="track" fill="currentColor" d="M8.5 35H55.5a2.5 2.5 0 0 1 0 5H8.5a2.5 2.5 0 0 1 0-5Z"/>
+        <path class="track" fill="currentColor" d="M15.5 44H48.5a2.5 2.5 0 0 1 0 5H15.5a2.5 2.5 0 0 1 0-5Z"/>
+        <path class="track" fill="currentColor" d="M22.5 53H41.5a2.5 2.5 0 0 1 0 5H22.5a2.5 2.5 0 0 1 0-5Z"/>
+        <path class="fill" fill="currentColor" d="M8.5 35H55.5a2.5 2.5 0 0 1 0 5H8.5a2.5 2.5 0 0 1 0-5Z"/>
+        <path class="fill" fill="currentColor" d="M15.5 44H48.5a2.5 2.5 0 0 1 0 5H15.5a2.5 2.5 0 0 1 0-5Z"/>
+        <path class="fill" fill="currentColor" d="M22.5 53H41.5a2.5 2.5 0 0 1 0 5H22.5a2.5 2.5 0 0 1 0-5Z"/>
+      </svg></span>
+      <svg class="word" id="tWord" viewBox="57.5 -723 2458 733.5"><path fill="currentColor" d="M382.5 0V-276.8Q382.5 -320 355.5 -347.1Q328.5 -374.2 286.4 -374.2Q257.8 -374.2 235.8 -362Q213.8 -349.8 201.4 -327.6Q189 -305.5 189 -276.8L137.8 -303.2Q137.8 -359.5 161.9 -402.1Q186 -444.8 228.7 -468.9Q271.3 -493 326 -493Q381.2 -493 423.8 -469.1Q466.2 -445.2 490.1 -403.2Q514 -361.2 514 -306V0ZM57.5 0V-723H189V0ZM840.8 10.5Q765.2 10.5 705.9 -22Q646.5 -54.5 612.2 -111.9Q578 -169.2 578 -241.5Q578 -313.5 611.6 -370.4Q645.2 -427.2 703.1 -460.4Q761 -493.5 832.2 -493.5Q901.8 -493.5 955.1 -462.4Q1008.5 -431.2 1039 -376.8Q1069.5 -322.2 1069.5 -252.5Q1069.5 -239.8 1068 -226.2Q1066.5 -212.8 1063 -196L656.5 -195.2V-292.8L1002 -293.5L948.5 -253.2Q947 -296.2 933.4 -325.1Q919.8 -354 894.4 -369.2Q869 -384.5 831.8 -384.5Q792.8 -384.5 764 -367.2Q735.2 -350 719.6 -318.6Q704 -287.2 704 -243.5Q704 -199.5 720.6 -167.1Q737.2 -134.8 768 -117.4Q798.8 -100 840 -100Q876.5 -100 906.8 -112.6Q937 -125.2 959 -150.2L1036 -72.8Q1000.5 -31.5 950 -10.5Q899.5 10.5 840.8 10.5ZM1140.5 0V-723H1272V0ZM1377.5 0V-723H1509V0ZM1845.8 10.5Q1770.2 10.5 1710.9 -22Q1651.5 -54.5 1617.2 -111.9Q1583 -169.2 1583 -241.5Q1583 -313.5 1616.6 -370.4Q1650.2 -427.2 1708.1 -460.4Q1766 -493.5 1837.2 -493.5Q1906.8 -493.5 1960.1 -462.4Q2013.5 -431.2 2044 -376.8Q2074.5 -322.2 2074.5 -252.5Q2074.5 -239.8 2073 -226.2Q2071.5 -212.8 2068 -196L1661.5 -195.2V-292.8L2007 -293.5L1953.5 -253.2Q1952 -296.2 1938.4 -325.1Q1924.8 -354 1899.4 -369.2Q1874 -384.5 1836.8 -384.5Q1797.8 -384.5 1769 -367.2Q1740.2 -350 1724.6 -318.6Q1709 -287.2 1709 -243.5Q1709 -199.5 1725.6 -167.1Q1742.2 -134.8 1773 -117.4Q1803.8 -100 1845 -100Q1881.5 -100 1911.8 -112.6Q1942 -125.2 1964 -150.2L2041 -72.8Q2005.5 -31.5 1955 -10.5Q1904.5 10.5 1845.8 10.5ZM2145.5 0V-483H2277V0ZM2277 -266.8 2225.8 -301.2Q2235.2 -389.5 2278.2 -441.2Q2321.2 -493 2401.8 -493Q2437.2 -493 2465.1 -481.2Q2493 -469.5 2515.5 -444L2434 -349.5Q2422.5 -362 2407.1 -367.9Q2391.7 -373.8 2371.5 -373.8Q2329.5 -373.8 2303.2 -347.6Q2277 -321.4 2277 -266.8Z"/></svg>
+    </div>
+    <div class="status"></div>
+  </div>
+
+  <!-- 2 · Ledger -->
+  <div class="scene s-book">
+    <div class="shade" id="bShade"></div>
+    <div class="cover" id="bCover">
+      <div class="spine"></div>
+      <div class="corner tr"></div><div class="corner br"></div>
+      <div class="label">
+        <svg viewBox="6 10 52 50" aria-hidden="true"><path fill="currentColor" d="M14 30A18 18 0 0 1 50 30Z"/><path fill="currentColor" d="M8.5 35H55.5a2.5 2.5 0 0 1 0 5H8.5a2.5 2.5 0 0 1 0-5ZM15.5 44H48.5a2.5 2.5 0 0 1 0 5H15.5a2.5 2.5 0 0 1 0-5ZM22.5 53H41.5a2.5 2.5 0 0 1 0 5H22.5a2.5 2.5 0 0 1 0-5Z"/></svg>
+        <small>The books of</small>
+        <b>Studio Kallisto</b>
+        <div class="ruled"></div>
+        <span>Personal · 3f9a1c07</span>
+      </div>
+      <div class="band" id="bBand"></div>
+      <div class="status"></div>
+    </div>
+  </div>
+
+  <!-- 3 · Tally roll -->
+  <div class="scene s-tally" id="tally">
+    <div class="tape" id="tape">
+      <div class="row head">Studio Kallisto</div>
+      <div class="row date" id="tapeDate">23.11.2026 · 09:41</div>
+      <div class="row cut"></div>
+      <div class="row"><span>Receipts</span><span class="v">312</span><i>#</i></div>
+      <div class="row"><span>Bank lines</span><span class="v">1,208</span><i>#</i></div>
+      <div class="row"><span>Invoices</span><span class="v">86</span><i>#</i></div>
+      <div class="row"><span>Bills</span><span class="v">41</span><i>#</i></div>
+      <div class="row cut"></div>
+      <div class="row tot"><span class="l">Cash in the bank</span><span class="v">12,940.18</span><i>*</i></div>
+      <div class="row tot"><span class="l">Owed to you</span><span class="v">4,280.00</span><i>*</i></div>
+      <div class="row tot"><span class="l">VAT for November</span><span class="v">1,126.40</span><i>*</i></div>
+      <div class="row close"></div>
+    </div>
+    <div class="machine" id="machine"><div class="bar"></div></div>
+    <div class="status"></div>
+  </div>
+
+  <!-- 4 · Greeting: no scene of its own; it is the page. -->
+  <div class="scene s-greet"><div class="status"></div></div>
+</div>
+
+<div class="controls" role="group" aria-label="Launch screen">
+  <span>Launch screen</span>
+  <button type="button" data-c="0">Tile</button><button type="button" data-c="1">Ledger</button><button type="button" data-c="2">Tally roll</button><button type="button" data-c="3">Greeting</button>
+  <button type="button" class="again" id="again">Play again</button>
+</div>
+
+<script>
+(() => {
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const params = new URLSearchParams(location.search);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Heller's motion curves (packages/ds tokens): ease to arrive, spring for what travels into place.
+const EASE = "cubic-bezier(.2,.7,.2,1)", SPRING = "cubic-bezier(.16,1,.3,1)";
+const IN = "cubic-bezier(.5,0,.75,0)", INOUT = "cubic-bezier(.6,0,.3,1)", STEP = "steps(1,end)";
+
+const theme = params.get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+document.documentElement.dataset.theme = theme;
+
+const WS = "Studio Kallisto";
+const h = new Date().getHours();
+$("#greeting").firstChild.textContent = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+{ const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  $("#tapeDate").textContent = `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} · ${p(d.getHours())}:${p(d.getMinutes())}`; }
+
+// ───────────── a timeline of paused animations, driven by one clock ─────────────
+// Every concept is a set of tracks: one Web Animation per element, with keyframes at
+// absolute times. A single clock sets all of their currentTimes, so any moment can be
+// frozen (?at=) and nothing drifts.
+let anims = [], DUR = 1, statuses = [], exitAt = 0;
+function track(el, frames) {
+  if (!el) return;
+  const kf = frames.map(([t, p, e]) => ({ ...p, offset: Math.min(1, Math.max(0, t / DUR)), easing: e || "linear" }));
+  if (kf[0].offset > 0) kf.unshift({ ...frames[0][1], offset: 0, easing: "linear" });
+  if (kf[kf.length - 1].offset < 1) kf.push({ ...frames[frames.length - 1][1], offset: 1 });
+  const a = el.animate(kf, { duration: DUR * 1000, fill: "both" });
+  a.pause(); a.currentTime = 0; anims.push(a);
+}
+const seek = (t) => anims.forEach((a) => (a.currentTime = Math.min(t, DUR) * 1000 - 0.01));
+// Fade and slide something in: hidden until t, there by t + d.
+const enter = (el, t, d = 0.45, from = "translateY(10px)") =>
+  track(el, [[t, { opacity: 0, transform: from }, EASE], [t + d, { opacity: 1, transform: "none" }]]);
+const rect = (el) => el.getBoundingClientRect();
+// The transform that moves box a onto box b (origin top left).
+const onto = (a, b, s = b.width / a.width) => `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${s})`;
+const textRect = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+
+const STATUS_LOOK = "Looking for workspaces on this device…", STATUS_OPEN = `Opening ${WS}…`;
+
+function appParts() {
+  return {
+    side: $(".side"), wsTile: $(".ws .tile"), wsName: $(".wsname"), nav: $$(".nav > *"),
+    win: $(".window"), h2: $("#greeting"), stop: $("#greeting .stop"), lead: $(".lead"), open: $(".open"),
+    figs: $(".figs"), dts: $$(".figs dt"), dds: $$(".figs dd"),
+  };
+}
+// The page builds in from the top down, the way it is read.
+function pageIn(p, t, gap = 0.07) {
+  [p.h2, p.lead, p.open, p.figs].forEach((el, i) => enter(el, t + i * gap, 0.5));
+}
+
+const CONCEPTS = [
+  // ── 1 · Tile ───────────────────────────────────────────────────────────────
+  // heller's real splash: the workspace's tile and the wordmark. While the books open,
+  // the mark's three ledger lines fill in, one per stage. When they are full the tile flies
+  // to where the workspace's tile lives, top left, and the app unfolds from it.
+  { name: "Tile", build() {
+    DUR = 3.7; exitAt = 2.5;
+    statuses = [[0.1, STATUS_LOOK], [1.1, STATUS_OPEN]];
+    const p = appParts(), tile = $("#tTile"), fills = $$(".fill", tile);
+    [[0.25, 1.0], [1.15, 1.9], [1.95, 2.35]].forEach(([a, b], i) =>
+      track(fills[i], [[a, { transform: "scaleX(0)" }, EASE], [b, { transform: "scaleX(1)" }]]));
+    const from = rect(tile), to = rect(p.wsTile);
+    const flight = `translate(${to.left + to.width / 2 - (from.left + from.width / 2)}px, ${to.top + to.height / 2 - (from.top + from.height / 2)}px) scale(${to.width / from.width})`;
+    const land = exitAt + 0.75;
+    track(tile, [[exitAt + 0.05, { transform: "none", opacity: 1 }, SPRING], [land, { transform: flight, opacity: 1 }, STEP], [land + 0.01, { transform: flight, opacity: 0 }]]);
+    track(p.wsTile, [[land, { opacity: 0 }, STEP], [land + 0.01, { opacity: 1 }]]);
+    track($("#tWord"), [[exitAt, { opacity: 1, transform: "none" }, EASE], [exitAt + 0.22, { opacity: 0, transform: "translateY(6px)" }]]);
+    enter(p.wsName, land - 0.2, 0.4, "translateX(-8px)");
+    p.nav.forEach((el, i) => enter(el, exitAt + 0.4 + i * 0.022, 0.35, "translateX(-8px)"));
+    enter(p.win, exitAt + 0.2, 0.6, "translateY(18px) scale(.985)");
+    pageIn(p, exitAt + 0.45);
+  } },
+
+  // ── 2 · Ledger ─────────────────────────────────────────────────────────────
+  // The workspace is a bound book: cloth in sunrise, a dusk spine and corners, the name on
+  // the label, an elastic band holding it shut. Once the books are ready the band slips
+  // off and the cover swings open on its spine. The app was the first page all along.
+  { name: "Ledger", build() {
+    DUR = 4.1; exitAt = 2.35;
+    statuses = [[0.15, STATUS_LOOK], [1.1, STATUS_OPEN]];
+    const band = $("#bBand"), cover = $("#bCover"), W = innerWidth;
+    const bandX = W - rect(band).left + 30;
+    track(band, [[exitAt, { transform: "none" }, IN], [exitAt + 0.3, { transform: `translateX(${bandX}px) rotate(4deg)` }]]);
+    track(cover, [[exitAt + 0.3, { transform: "rotateY(0deg)" }, EASE], [exitAt + 0.5, { transform: "rotateY(-4deg)" }, INOUT],
+      [exitAt + 1.55, { transform: "rotateY(-92deg)" }]]);
+    track($("#bShade"), [[exitAt + 0.3, { opacity: 0 }], [exitAt + 0.9, { opacity: 1 }, EASE], [exitAt + 1.7, { opacity: 0 }]]);
+  } },
+
+  // ── 3 · Tally roll ─────────────────────────────────────────────────────────
+  // Opening the books is adding them up. A printing calculator counts what came in, then
+  // prints three totals in red and rules them off. The tape is torn off, and the totals
+  // travel to the page: they are the figures it opens with.
+  { name: "Tally roll", build() {
+    DUR = 5.0; exitAt = 3.35;
+    statuses = [[0.1, STATUS_LOOK], [1.0, STATUS_OPEN]];
+    const p = appParts(), rows = $$("#tape .row"), tape = $("#tape"), machine = $("#machine");
+    const scene = $("#tally"), H = innerHeight;
+    scene.style.setProperty("--bar", `${Math.round(H * (innerWidth < 760 ? 0.62 : 0.66))}px`);
+    const at = [0.25, 0.45, 0.7, 1.15, 1.32, 1.49, 1.66, 1.95, 2.3, 2.55, 2.8, 3.05];
+    rows.forEach((r, i) => {
+      const hgt = i === 0 ? 34 : 26;
+      track(r, [[at[i], { height: "0px", opacity: 0 }, "cubic-bezier(.3,.9,.4,1)"], [at[i] + 0.14, { height: `${hgt}px`, opacity: 1 }]]);
+    });
+    // The app is hidden behind the calculator until the totals are on their way.
+    [p.side, p.win].forEach((el) => track(el, [[exitAt + 0.35, { opacity: 0 }, EASE], [exitAt + 0.85, { opacity: 1 }]]));
+    [p.h2, p.lead, p.open].forEach((el, i) => enter(el, exitAt + 0.5 + i * 0.07, 0.5));
+    // Tear: the calculator drops away, the torn tape lifts a little, then falls.
+    track(machine, [[exitAt, { transform: "none" }, IN], [exitAt + 0.45, { transform: `translateY(${H * 0.5}px)` }]]);
+    track(tape, [[exitAt, { transform: "none" }, EASE], [exitAt + 0.18, { transform: "translateY(-8px) rotate(-.6deg)" }, "cubic-bezier(.4,0,1,1)"],
+      [exitAt + 0.8, { transform: `translateY(${H}px) rotate(5deg)` }]]);
+    // Measure where the totals sit at the moment of the tear, and send copies to the page.
+    seek(exitAt);
+    const layer = $("#tally"), dark = theme === "dark";
+    $$("#tape .row.tot").forEach((row, i) => {
+      [[$(".l", row), p.dts[i], 13.5, 13], [$(".v", row), p.dds[i], 13.5, 27]].forEach(([src, dst, fs, ts], k) => {
+        const a = rect(src), b = textRect(dst);
+        const fly = document.createElement("span");
+        fly.className = "fly"; fly.textContent = k ? `€ ${src.textContent}` : src.textContent;
+        fly.style.font = getComputedStyle(dst).font; if (k) fly.style.fontVariantNumeric = "tabular-nums";
+        layer.append(fly);
+        const fw = fly.getBoundingClientRect().width;
+        const s0 = (a.width / fw) * (k ? (src.textContent.length + 2) / src.textContent.length : 1);
+        const startX = k ? a.right - fw * s0 : a.left, startY = a.top + (a.height - ts * 1.1 * s0) / 2;
+        const t0 = exitAt + 0.12 + i * 0.07 + k * 0.03, t1 = t0 + 0.8;
+        const c0 = dark ? "#F29B30" : "#C8641A", c1 = getComputedStyle(dst).color;
+        const start = { transform: `translate(${startX}px, ${startY}px) scale(${s0})`, color: c0 };
+        track(fly, [[t0 - 0.01, { ...start, opacity: 0 }, STEP], [t0, { ...start, opacity: 1 }, SPRING],
+          [t1, { transform: `translate(${b.left}px, ${b.top}px) scale(1)`, color: c1, opacity: 1 }, STEP],
+          [t1 + 0.01, { transform: `translate(${b.left}px, ${b.top}px) scale(1)`, color: c1, opacity: 0 }]]);
+        track(src, [[t0, { opacity: 1 }, STEP], [t0 + 0.01, { opacity: 0 }]]);
+        track(dst, [[t1, { opacity: 0 }, STEP], [t1 + 0.01, { opacity: 1 }]]);
+      });
+    });
+    track(p.figs, [[exitAt + 0.5, { borderTopColor: "transparent" }, EASE], [exitAt + 0.9, { borderTopColor: getComputedStyle(p.figs).borderTopColor }]]);
+    seek(0);
+  } },
+
+  // ── 4 · Greeting ───────────────────────────────────────────────────────────
+  // The launch screen is the page, zoomed in: the greeting fills the screen on its own
+  // paper, waiting for its full stop. When the books are open the stop lands, and the
+  // view zooms out to the page around it, which builds in from the top.
+  { name: "Greeting", build() {
+    DUR = 3.8; exitAt = 2.45;
+    statuses = [[0.1, STATUS_LOOK], [1.1, STATUS_OPEN]];
+    const p = appParts(), W = innerWidth, H = innerHeight;
+    const box = rect(p.h2), txt = textRect(p.h2);
+    const s = Math.min((W * 0.84) / txt.width, (H * 0.56) / txt.height);
+    const cx = W / 2, cy = H * 0.46;
+    const tx = cx - box.left - (txt.left + txt.width / 2 - box.left) * s;
+    const ty = cy - box.top - (txt.top + txt.height / 2 - box.top) * s;
+    const big = `translate(${tx}px, ${ty}px) scale(${s})`;
+    p.h2.style.transformOrigin = "0 0";
+    track(p.h2, [[exitAt + 0.15, { transform: big }, "cubic-bezier(.5,0,.15,1)"], [exitAt + 1.0, { transform: "none" }]]);
+    track(p.stop, [[exitAt - 0.3, { opacity: 0, transform: "translateY(-.6em) scale(1.8)" }, "cubic-bezier(.5,0,.6,1.6)"], [exitAt - 0.12, { opacity: 1, transform: "none" }]]);
+    const chrome = getComputedStyle(document.body).getPropertyValue("--chrome"), paper = getComputedStyle(document.body).getPropertyValue("--paper");
+    track($("#app"), [[exitAt + 0.15, { backgroundColor: paper }, EASE], [exitAt + 0.85, { backgroundColor: chrome }]]);
+    track(p.win, [[exitAt + 0.15, { boxShadow: "0 0 0 transparent" }, EASE], [exitAt + 0.85, { boxShadow: `0 1px 0 ${getComputedStyle(document.body).getPropertyValue("--rule")}` }]]);
+    enter(p.side, exitAt + 0.5, 0.55, "translateX(-12px)");
+    [p.lead, p.open, p.figs].forEach((el, i) => enter(el, exitAt + 0.75 + i * 0.08, 0.5));
+  } },
+];
+
+// ───────────── running ─────────────
+let concept = Math.min(3, Math.max(0, +(params.get("c") ?? (() => { try { return localStorage.getItem("heller-launch") ?? 0; } catch { return 0; } })()) || 0));
+let t0 = 0, raf = 0, frozenAt = null, shown = -1;
+const speed = +(params.get("speed") || 1);
+
+function clear() {
+  cancelAnimationFrame(raf);
+  anims.forEach((a) => a.cancel()); anims = [];
+  $$(".fly").forEach((el) => el.remove());
+  $("#greeting").style.transformOrigin = "";
+  $$(".status").forEach((s) => (s.textContent = ""));
+  shown = -1;
+  document.body.classList.remove("launching");
+}
+function setStatus(t) {
+  let i = -1; statuses.forEach(([at], k) => { if (t >= at) i = k; });
+  if (t >= exitAt) i = -2;
+  if (i === shown) return;
+  shown = i;
+  const el = $(`${[".s-tile", ".s-book", ".s-tally", ".s-greet"][concept]} .status`);
+  $$(".status").forEach((s) => s.querySelectorAll("span:not(.out)").forEach((sp) => { sp.classList.add("out"); setTimeout(() => sp.remove(), 340); }));
+  if (i >= 0) { const sp = document.createElement("span"); sp.textContent = statuses[i][1]; el.append(sp); }
+}
+function play(i = concept, at = 0, freeze = false) {
+  clear();
+  concept = i;
+  try { localStorage.setItem("heller-launch", String(i)); } catch {}
+  document.body.dataset.concept = String(i);
+  document.body.classList.add("launching");
+  $$(".controls [data-c]").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.c === i)));
+  CONCEPTS[i].build();
+  seek(0);
+  frozenAt = freeze ? at : null;
+  t0 = performance.now() - (at * 1000) / speed;
+  raf = requestAnimationFrame(tick);
+}
+function tick(now) {
+  let t = frozenAt ?? ((now - t0) / 1000) * speed;
+  if (reduced && frozenAt === null && t >= exitAt) t = DUR;   // no travel: cut to the app
+  seek(t); setStatus(t);
+  if (t >= DUR && frozenAt === null) { clear(); return; }
+  raf = requestAnimationFrame(tick);
+}
+
+$$(".controls [data-c]").forEach((b) => b.addEventListener("click", () => play(+b.dataset.c)));
+$("#again").addEventListener("click", () => play());
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^[1-4]$/.test(e.key)) play(+e.key - 1);
+  else if (e.key === " " || e.key === "l" || e.key === "r") { e.preventDefault(); play(); }
+});
+let resizeT; addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (document.body.classList.contains("launching")) play(concept, frozenAt ?? 0, frozenAt !== null); }, 150); });
+
+if (params.has("freeze")) document.body.classList.add("frozen");
+const start = () => play(concept, +(params.get("at") || 0), params.has("freeze"));
+// Measure once the fonts are in, so the flights land on the real text.
+(document.fonts?.ready ?? Promise.resolve()).then(() => requestAnimationFrame(start));
+})();
+</script>
+</body>
+</html>
