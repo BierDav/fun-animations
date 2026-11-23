@@ -1,10 +1,10 @@
 // Manifest of every prototype in public/animations/.
 //
-// Order: groups in GROUPS order (brand-led pages, then the GPU lab, then the
-// native lab). Within a lab, highest fun score first; ties keep the lab's own
+// Order: groups in GROUPS order (brand-led pages, Heller, then the GPU lab,
+// then the native lab). Within a lab, highest fun score first; ties keep the lab's own
 // numbering. Text is condensed from each folder's NOTES.md.
 
-export type GroupId = "brand" | "lab-gpu" | "lab-native";
+export type GroupId = "brand" | "heller" | "lab-gpu" | "lab-native";
 
 export interface Animation {
   /** Path under public/animations/, also the URL hash. */
@@ -21,6 +21,7 @@ export interface Animation {
 
 export const GROUPS: Record<GroupId, { label: string; short: string }> = {
   brand: { label: "Brand-led pages", short: "Brand" },
+  heller: { label: "Heller", short: "Heller" },
   "lab-gpu": { label: "GPU lab", short: "GPU lab" },
   "lab-native": { label: "Native lab", short: "Native lab" },
 };
@@ -46,6 +47,28 @@ export const ANIMATIONS: readonly Animation[] = [
       "Designed by day, built by night: the page is one sunset, and the sun sinks into its own negative wave as the tide brings in the night.",
     interact:
       "Move the pointer to lean the sun path, then scroll through the sunset (watch for the green flash) to the dawn at the end.",
+  },
+
+  // ── Heller ──
+  {
+    id: "heller-onboarding",
+    group: "heller",
+    title: "Onboarding sunrise",
+    fun: null,
+    twist:
+      "Each onboarding step drafts more of the logo on ledger ruling; creating the workspace makes it real, its three lines ripple into the horizon and light it, and the horizon gives way to the app one of four ways. It doubles as the launch screen.",
+    interact:
+      "Go through the steps, then press Create workspace. Pick an exit top right (or 1–4) to play it; Play launch screen (or L) runs the launch version, F skips to the finale, R replays.",
+  },
+  {
+    id: "heller-launch",
+    group: "heller",
+    title: "Launch screens",
+    fun: null,
+    twist:
+      "Four launch screens whose exit is what they show: the splash tile flies home to the sidebar, the ledger's cover swings open onto the page, a tally roll's printed totals land as the page's figures, and the greeting zooms out into the page it heads.",
+    interact:
+      "Pick a launch screen top right (or 1–4) to play it; Play again (or Space) replays it. The choice is remembered.",
   },
 
   // ── GPU lab ──
