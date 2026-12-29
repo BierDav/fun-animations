@@ -2,16 +2,15 @@
 
 A client-only viewer for the cocozure animation prototypes in `public/animations/`.
 
-## SolidJS 2
+## Components
 
-This project uses SolidJS 2 release candidates and Vite. Read
+Read
 `node_modules/solid-js/CHEATSHEET.md` before changing components: Solid 2 differs
 from both React and Solid 1. DOM APIs and JSX types come from `@solidjs/web`;
 component setup and cleanup use `onSettled`; `createEffect` takes two arguments;
 props are values, not accessors; `class` takes the object/array form.
 
-Use Bun for package management and scripts (`bun install`, `bun dev`,
-`bun run build`, `bun run typecheck`).
+Use Bun. Verify the viewer with `bun run typecheck` and `bun run build`.
 
 ## Layout
 
